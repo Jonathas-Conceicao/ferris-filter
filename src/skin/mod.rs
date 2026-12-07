@@ -27,6 +27,7 @@ pub mod colour_picker;
 pub mod editor;
 pub mod fonts;
 pub mod icons;
+pub mod item_icon;
 pub mod minimap;
 pub mod palette;
 pub mod popup;

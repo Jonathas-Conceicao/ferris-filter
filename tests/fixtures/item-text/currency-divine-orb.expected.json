@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07; description invented",
+  "flavour": "unknown",
+  "item_class": "Stackable Currency",
+  "rarity": "Currency",
+  "name": "Divine Orb",
+  "base_line": null,
+  "base_type": "Divine Orb",
+  "base_recovery": "single-line",
+  "item_level": null,
+  "quality": null,
+  "rune_sockets": null,
+  "stack_size": 1,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

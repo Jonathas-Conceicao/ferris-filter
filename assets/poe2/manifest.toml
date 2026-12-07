@@ -389,3 +389,179 @@ key_white = [30, 30, 32]
 path = "art/textures/interface/2d/2dart/uiimages/ingame/options menu/optionsbutton.dds"
 out = "options/keybind_plate.png"
 trim = true
+
+# --- Item tooltip headers and separators (the item picker draws the game's tooltip look).
+# The frame type of data/balance/itemframetype.datc64 picks the header and separator; see
+# tools/ff-art/GAME-SOURCES.md. Each header is a left cap, a middle that tiles and a right cap;
+# Rare and Unique have a two-line plate (name + base) and a single-line one (unidentified).
+# Separators are cropped to the line and its glow (the 500x28 textures are mostly empty).
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderwhiteleft.dds"
+out = "tooltip/header_white_left.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderwhitemiddle.dds"
+out = "tooltip/header_white_middle.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderwhiteright.dds"
+out = "tooltip/header_white_right.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheadermagicleft.dds"
+out = "tooltip/header_magic_left.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheadermagicmiddle.dds"
+out = "tooltip/header_magic_middle.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheadermagicright.dds"
+out = "tooltip/header_magic_right.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderrareleft.dds"
+out = "tooltip/header_rare_left.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderraremiddle.dds"
+out = "tooltip/header_rare_middle.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderrareright.dds"
+out = "tooltip/header_rare_right.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderraresinglelineleft.dds"
+out = "tooltip/header_raresingleline_left.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderraresinglelinemiddle.dds"
+out = "tooltip/header_raresingleline_middle.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderraresinglelineright.dds"
+out = "tooltip/header_raresingleline_right.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderuniqueleft.dds"
+out = "tooltip/header_unique_left.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderuniquemiddle.dds"
+out = "tooltip/header_unique_middle.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderuniqueright.dds"
+out = "tooltip/header_unique_right.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderuniquesinglelineleft.dds"
+out = "tooltip/header_uniquesingleline_left.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderuniquesinglelinemiddle.dds"
+out = "tooltip/header_uniquesingleline_middle.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderuniquesinglelineright.dds"
+out = "tooltip/header_uniquesingleline_right.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheadergemleft.dds"
+out = "tooltip/header_gem_left.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheadergemmiddle.dds"
+out = "tooltip/header_gem_middle.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheadergemright.dds"
+out = "tooltip/header_gem_right.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheadercurrencyleft.dds"
+out = "tooltip/header_currency_left.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheadercurrencymiddle.dds"
+out = "tooltip/header_currency_middle.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheadercurrencyright.dds"
+out = "tooltip/header_currency_right.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderquestleft.dds"
+out = "tooltip/header_quest_left.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderquestmiddle.dds"
+out = "tooltip/header_quest_middle.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsheaderquestright.dds"
+out = "tooltip/header_quest_right.png"
+prefer_4k = true
+trim = true
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsseparatorwhite.dds"
+out = "tooltip/separator_white.png"
+prefer_4k = true
+crop = [16, 3, 468, 12]
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsseparatormagic.dds"
+out = "tooltip/separator_magic.png"
+prefer_4k = true
+crop = [16, 3, 468, 12]
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsseparatorrare.dds"
+out = "tooltip/separator_rare.png"
+prefer_4k = true
+crop = [16, 3, 468, 12]
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsseparatorunique.dds"
+out = "tooltip/separator_unique.png"
+prefer_4k = true
+crop = [16, 3, 468, 12]
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsseparatorgem.dds"
+out = "tooltip/separator_gem.png"
+prefer_4k = true
+crop = [16, 3, 468, 12]
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsseparatorcurrency.dds"
+out = "tooltip/separator_currency.png"
+prefer_4k = true
+crop = [16, 3, 468, 12]
+[[image]]
+path = "art/textures/interface/2d/2dart/uiimages/ingame/itemsseparatorquest.dds"
+out = "tooltip/separator_quest.png"
+prefer_4k = true
+crop = [16, 3, 468, 12]

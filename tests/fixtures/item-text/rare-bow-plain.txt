@@ -1,0 +1,18 @@
+Item Class: Bows
+Rarity: Rare
+Raven Thirst
+Rider Bow
+--------
+Physical Damage: 52-89 (augmented)
+Elemental Damage: 14-25 (cold)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.32 (augmented)
+--------
+Requires: Level 51, 98 Dex
+--------
+Item Level: 80
+--------
+62% increased Physical Damage
+Adds 14 to 25 Cold Damage
+10% increased Attack Speed
++16 to Dexterity

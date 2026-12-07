@@ -1,0 +1,12 @@
+Item Class: Life Flasks
+Rarity: Magic
+Stalwart Greater Life Flask of the Cheetah
+--------
+Quality: +5% (augmented)
+Recovers 150 Life over 3 Seconds
+Consumes 10 of 60 Charges on use
+Currently has 60 Charges
+--------
+Requires: Level 24
+--------
+Item Level: 40

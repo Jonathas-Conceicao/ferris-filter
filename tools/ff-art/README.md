@@ -22,8 +22,10 @@ cargo ff-art --game "D:\Games\Path of Exile 2"     # non-default install folder
 cargo ff-art list optionsmenu                      # find virtual paths
 cargo ff-art dump "uiimages/common/" <scratch-dir> # convert matches to PNG to look at
 cargo ff-art dump minimap/player <scratch-dir>     # the whole minimap icon sheet
+cargo ff-art raw itemframetype <scratch-dir>      # copy any game file as is (tables, layouts)
 cargo ff-art ferris                                # only re-render the Ferris images
 cargo ff-art icon                                  # render assets/ferris/ferris.ico (7 sizes)
+cargo ff-art items                                 # refresh the item icon pack (assets/poe2/items/)
 ```
 
 `sheet`, `info` and `zoom` help inspect candidates (see `--help`). Outputs always land in the
@@ -34,3 +36,27 @@ If `ff.exe` is running, set `CARGO_TARGET_DIR` to a folder outside the repo: the
 one `target/`, which the running exe locks.
 
 `assets/custom/` holds hand-made art and is never written by this tool.
+
+## `items`: the item icon pack
+
+`cargo ff-art items` writes `assets/poe2/items/item-icons.pack` and `item-icons.json`: the
+inventory icon of every named base type (gems included), keyed by name (first row wins, the
+`Id` is kept), with class, defence bits and footprint. It is not part of the default run. The
+index is built into `ff.exe`, so rebuild `ff` after a new run; only the pack ships as a file.
+
+- **Reads** `BaseItemTypes` -> `ItemVisualIdentity.DDSFile`, plus `ArmourTypes` and
+  `ItemClasses`, from the install (read-only). The column layout comes from the community
+  dat-schema, fetched at run time and cached in `%TEMP%\ff-art-schema` (never committed). Pass
+  `--schema <file>` to pin a known `schema.min.json` offline.
+- **Encodes** each distinct art once at 64 px per inventory cell (premultiplied Lanczos3),
+  lossy WebP quality 85. Runs are deterministic: a second run leaves both files byte-identical.
+- **Checks** run before anything is written and fail the run: schema row widths and the
+  Chaos / Divine / Exalted Orb anchors must match the game files, bases and icons must not
+  fall below 90% of the previous index (`--accept-drop` allows it, the absolute floors of 3000
+  bases and 1500 icons still apply), and at most 2% of bases may lack art. Files are written
+  as temp + rename, so a failed run keeps the old pack.
+- **Flags:** `--out <dir>` (default `assets/poe2/items`), `--sheet-dir <dir>` (contact sheets,
+  default `%TEMP%\ff-art-items`: paged `items-sheet-NN.png` and one `items-sheet-review.png`).
+- Refresh once per game patch or league: each refresh adds about 10 MB to git history.
+- `ITEM-ICONS-NOTICE.txt` is hand-written, committed beside the pack and never regenerated.
+See `GAME-SOURCES.md` for where each asset was found in the game files.

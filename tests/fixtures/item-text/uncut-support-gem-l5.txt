@@ -1,0 +1,7 @@
+Item Class: Uncut Support Gems
+Rarity: Currency
+Uncut Support Gem (Level 5)
+--------
+Engraves a new Support Gem
+--------
+Right click to engrave a Support Gem.

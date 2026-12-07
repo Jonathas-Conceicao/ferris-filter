@@ -1,0 +1,12 @@
+Item Class: Rings
+Rarity: Magic
+Sapphire Ring
+--------
+Requires: Level 30
+--------
+Item Level: 54
+--------
+{ Implicit Modifier — Elemental, Cold, Resistance }
++26(20-30)% to Cold Resistance
+--------
+Unidentified (Tier 4)

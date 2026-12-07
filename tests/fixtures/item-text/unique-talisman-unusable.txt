@@ -1,0 +1,27 @@
+Item Class: Talismans
+Rarity: Unique
+You cannot use this item. Its stats will be ignored
+--------
+Amor Mandragora
+Changeling Talisman
+--------
+Physical Damage: 26-38 (augmented)
+Critical Hit Chance: 8.00%
+Attacks per Second: 1.25
+--------
+Item Level: 70
+--------
+{ Unique Modifier — Damage, Physical, Attack }
+Adds 17(16-20) to 23(23-27) Physical Damage
+{ Unique Modifier — Attribute }
++8(8-15) to Intelligence
+{ Unique Modifier }
+15(10-15)% increased Skill Effect Duration
+{ Unique Modifier }
+Enemies in your Presence are Hindered — Unscalable Value
+{ Unique Modifier }
+Gain 1 Druidic Prowess for every 20 total Rage spent
+--------
+A sensitive few among the first settlers of Ezomyr
+followed the wisps by canoe. On a misty forested
+island, Cirel of Tarth stood waiting to greet them.

@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Foci",
+  "rarity": "Unique",
+  "name": "Quiet Tempest",
+  "base_line": "Crystal Focus",
+  "base_type": "Crystal Focus",
+  "base_recovery": "second-line",
+  "item_level": 81,
+  "quality": null,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": "Full ES",
+  "refused": null
+}

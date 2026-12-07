@@ -16,6 +16,9 @@
 ; Restart Manager backstop, with restarting of applications off so ff is never started twice (the
 ; Launch entry on the last page starts it).
 ;
+; The item icon pack (three files from assets\poe2\items) ships beside ff.exe; a missing
+; source aborts ISCC (no skipifsourcedoesntexist on purpose).
+;
 ; Uninstall removes the program and the shortcuts and keeps %APPDATA%\FerrisFilter.
 
 #ifndef AppVersion
@@ -65,6 +68,8 @@ Name: "{userappdata}\FerrisFilter"; Flags: uninsneveruninstall
 [Files]
 Source: "{#AppExe}"; DestDir: "{app}"; DestName: "ff.exe"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\assets\poe2\items\item-icons.pack"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\assets\poe2\items\ITEM-ICONS-NOTICE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\FerrisFilter"; Filename: "{app}\ff.exe"

@@ -1,0 +1,20 @@
+Item Class: Rings
+Rarity: Rare
+Storm Knot
+Prismatic Ring
+--------
+Requires: Level 52
+--------
+Item Level: 79
+--------
+{ Implicit Modifier — Elemental, Fire, Cold, Lightning, Resistance }
++9(7-10)% to all Elemental Resistances
+--------
+{ Prefix Modifier "Glowing" (Tier: 4) — Mana }
++64(60-74) to maximum Mana
+{ Prefix Modifier "Robust" (Tier: 5) — Life }
++58(50-64) to maximum Life
+{ Suffix Modifier "of the Thunderhead" (Tier: 3) — Elemental, Lightning, Resistance }
++29(26-30)% to Lightning Resistance
+{ Suffix Modifier "of Plunder" (Tier: 3) }
+14(11-15)% increased Rarity of Items found

@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Amulets",
+  "rarity": "Rare",
+  "name": "Doom Medallion",
+  "base_line": "Gold Amulet",
+  "base_type": "Gold Amulet",
+  "base_recovery": "second-line",
+  "item_level": 81,
+  "quality": null,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

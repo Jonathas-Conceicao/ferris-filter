@@ -114,16 +114,18 @@ mod imp {
     };
     use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
-        MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, VK_CONTROL, VK_DELETE, VK_INSERT, VK_LWIN,
-        VK_MENU, VK_RWIN, VK_SHIFT,
+        GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+        KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, VK_CONTROL, VK_DELETE,
+        VK_INSERT, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU,
+        VK_RSHIFT, VK_RWIN, VK_SHIFT,
     };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, HWND_TOPMOST,
-        IsIconic, IsWindow, IsWindowVisible, SPI_GETWORKAREA, SW_HIDE, SW_RESTORE,
-        SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SetForegroundWindow,
-        SetWindowPos, ShowWindow, SystemParametersInfoW,
+        EnumWindows, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW,
+        GetWindowThreadProcessId, HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible,
+        SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOOWNERZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
+        ShowWindow, SystemParametersInfoW, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     };
     use windows_sys::core::BOOL;
 
@@ -166,6 +168,13 @@ mod imp {
         unsafe {
             ShowWindow(w.0, SW_HIDE);
         }
+    }
+
+    /// Whether the window is shown and not minimized right now: the state eframe reads to choose
+    /// how it paints the window.
+    pub fn is_shown(w: &OverlayWindow) -> bool {
+        // SAFETY: same handle-provenance argument as `reveal` above; both calls only read flags.
+        unsafe { IsWindowVisible(w.0) != 0 && IsIconic(w.0) == 0 }
     }
 
     /// The desktop work area — the screen minus the taskbar and any other appbars.
@@ -308,13 +317,21 @@ mod imp {
     /// already-enabled Win32 call and works for both the Steam client (`PathOfExileSteam`) and
     /// the standalone one. "Exiled Exchange 2", a trade overlay the author runs alongside, does
     /// not contain this substring.
-    pub fn foreground_is_game_or_overlay(overlay: Option<&OverlayWindow>) -> bool {
+    pub fn foreground_is_game_or_overlay(
+        overlay: Option<&OverlayWindow>,
+        picker: Option<&PickerWindow>,
+    ) -> bool {
         // SAFETY: `GetForegroundWindow` takes no arguments and returns a handle or null.
         let fg = unsafe { GetForegroundWindow() };
         if fg.is_null() {
             return false;
         }
         if let Some(w) = overlay {
+            if fg == w.0 {
+                return true;
+            }
+        }
+        if let Some(w) = picker {
             if fg == w.0 {
                 return true;
             }
@@ -421,6 +438,144 @@ mod imp {
         (!ctx.found.is_null()).then_some(GameWindow(ctx.found))
     }
 
+    /// The picker's own OS window, found by its exact title among this process's windows.
+    /// Only ever obtained through [`find_own_window_by_title`].
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct PickerWindow(HWND);
+
+    // SAFETY: same argument as `OverlayWindow`: an opaque handle value, only ever passed back to
+    // user32; no bytes behind it are dereferenced.
+    unsafe impl Send for PickerWindow {}
+
+    struct OwnCtx {
+        pid: u32,
+        title: Vec<u16>,
+        found: HWND,
+    }
+
+    unsafe extern "system" fn own_callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: `lparam` is the pointer to the `OwnCtx` that `find_own_window_by_title` keeps
+        // alive on its stack for the whole `EnumWindows` call, and nothing else aliases it.
+        let ctx = unsafe { &mut *(lparam as *mut OwnCtx) };
+        let mut pid = 0u32;
+        // SAFETY: writes one `u32` through a pointer to a live local; `hwnd` comes from EnumWindows.
+        unsafe {
+            GetWindowThreadProcessId(hwnd, &mut pid);
+        }
+        if pid != ctx.pid {
+            return 1;
+        }
+        let mut buf = [0u16; 256];
+        // SAFETY: writes at most `buf.len()` units into a live local of that capacity.
+        let len = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 && buf[..len as usize] == ctx.title[..] {
+            ctx.found = hwnd;
+            return 0;
+        }
+        1
+    }
+
+    /// Finds a top-level window of this process whose title equals `title` exactly. Visibility
+    /// is not checked: the window may still be hidden mid-sequence.
+    pub fn find_own_window_by_title(title: &str) -> Option<PickerWindow> {
+        // SAFETY: `GetCurrentProcessId` takes no arguments.
+        let pid = unsafe { GetCurrentProcessId() };
+        let mut ctx = OwnCtx {
+            pid,
+            title: title.encode_utf16().collect(),
+            found: std::ptr::null_mut(),
+        };
+        // SAFETY: the callback only dereferences `lparam` as the `OwnCtx` passed here, which
+        // outlives the call. `EnumWindows` returns 0 after an early stop; that is not an error.
+        unsafe {
+            EnumWindows(Some(own_callback), &mut ctx as *mut OwnCtx as LPARAM);
+        }
+        (!ctx.found.is_null()).then_some(PickerWindow(ctx.found))
+    }
+
+    /// Makes the window a topmost tool window (no taskbar button), places it at `d` in physical
+    /// pixels and shows it without activating. This is the ONLY way the picker is shown: an egui
+    /// Visible cycle drops the tool style. Never sets the no-activate style: the picker's
+    /// name field needs keyboard focus (see the module doc). True when both placements worked.
+    pub fn show_tool_noactivate(w: &PickerWindow, d: crate::skin::window::DockPx) -> bool {
+        // SAFETY: `w.0` was found by own pid + exact title; hiding is needed because a style
+        // change on a visible window may not take effect until it is re-shown.
+        unsafe {
+            ShowWindow(w.0, SW_HIDE);
+        }
+        // SAFETY: same handle; plain read.
+        let ex = unsafe { GetWindowLongPtrW(w.0, GWL_EXSTYLE) } as u32;
+        let new = (ex | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) & !WS_EX_APPWINDOW;
+        // SAFETY: same handle; writes the extended style value computed above.
+        unsafe {
+            SetWindowLongPtrW(w.0, GWL_EXSTYLE, new as isize);
+        }
+        let mut ok = true;
+        // Twice: see `dock_left` (WM_DPICHANGED answered during the first call).
+        for _ in 0..2 {
+            // SAFETY: same handle; SWP_NOACTIVATE keeps focus where it is.
+            let r = unsafe {
+                SetWindowPos(
+                    w.0,
+                    HWND_TOPMOST,
+                    d.x,
+                    d.y,
+                    d.w,
+                    d.h,
+                    SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
+                )
+            };
+            ok &= r != 0;
+        }
+        // SAFETY: same handle; shows without activating.
+        unsafe {
+            ShowWindow(w.0, SW_SHOWNOACTIVATE);
+        }
+        ok
+    }
+
+    /// Moves and resizes the picker without hiding it or taking focus (it follows its content).
+    pub fn move_window(w: &PickerWindow, d: crate::skin::window::DockPx) -> bool {
+        // SAFETY: `w.0` was found by own pid + exact title; SWP_NOACTIVATE keeps focus where
+        // it is.
+        let r = unsafe {
+            SetWindowPos(
+                w.0,
+                HWND_TOPMOST,
+                d.x,
+                d.y,
+                d.w,
+                d.h,
+                SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            )
+        };
+        r != 0
+    }
+
+    /// Whether the cached handle still names a live window of this process (a viewport egui
+    /// recreated gets a new handle; the old one may be destroyed or reused).
+    pub fn owns_window(w: &PickerWindow) -> bool {
+        // SAFETY: `IsWindow` accepts any handle value and reports validity.
+        if unsafe { IsWindow(w.0) } == 0 {
+            return false;
+        }
+        let mut pid = 0u32;
+        // SAFETY: writes one `u32` through a pointer to a live local; any handle value is accepted.
+        unsafe {
+            GetWindowThreadProcessId(w.0, &mut pid);
+        }
+        // SAFETY: `GetCurrentProcessId` takes no arguments.
+        pid == unsafe { GetCurrentProcessId() }
+    }
+
+    /// Hides the picker window (raw `SW_HIDE`).
+    pub fn hide_window(w: &PickerWindow) {
+        // SAFETY: `w.0` was found by own pid + exact title; hiding only changes visibility.
+        unsafe {
+            ShowWindow(w.0, SW_HIDE);
+        }
+    }
+
     /// Brings the game to the front, restoring it first if minimized. Fails closed: no
     /// `AttachThreadInput` or fake-key tricks.
     pub fn focus_game(game: &GameWindow) -> Result<(), String> {
@@ -450,7 +605,7 @@ mod imp {
     }
 
     /// Whether the user is holding Ctrl, Shift or Alt right now. The reload refuses to inject
-    /// over a held modifier and never sends a key-up for a key the user holds.
+    /// over a held modifier and never sends a key-up for a key the user holds (the pick may: `release_held_keys`).
     pub fn modifiers_held() -> bool {
         [VK_CONTROL, VK_SHIFT, VK_MENU].into_iter().any(|vk| {
             // SAFETY: `GetAsyncKeyState` takes a virtual-key code by value and reads global state.
@@ -464,6 +619,17 @@ mod imp {
         // SAFETY: `GetAsyncKeyState` takes a virtual-key code by value and reads global state.
         let state = unsafe { GetAsyncKeyState(vk as i32) };
         (state as u16) & 0x8000 != 0
+    }
+
+    /// Whether any of the keys `vks` is down right now.
+    pub fn keys_down(vks: &[u16]) -> bool {
+        vks.iter().any(|vk| key_down(*vk))
+    }
+
+    /// The game window, only while it is the foreground window. Found by title AND the
+    /// `PathOfExile*` image name, never the title-only overlay check.
+    pub fn foreground_game() -> Option<GameWindow> {
+        find_game_window().filter(game_is_foreground)
     }
 
     /// Whether either Windows key is held right now. The hotkey capture refuses a chord with it
@@ -529,6 +695,37 @@ mod imp {
     /// One key press and release. Carries both the virtual key and its scan code.
     pub fn send_tap(vk: u16) -> Result<(), String> {
         send_batch(&[key_input(vk, false), key_input(vk, true)])
+    }
+
+    /// Pick only: a key-up for each of Ctrl, Shift, Alt (left and right) and `main` that is
+    /// down right now, in one batch, so a chord the user still holds does not turn the
+    /// following Ctrl+C into Ctrl+Shift+C. Returns whether anything was released.
+    pub fn release_held_keys(main: Option<u16>) -> Result<bool, String> {
+        let mut ups = Vec::new();
+        for vk in [
+            VK_LCONTROL,
+            VK_RCONTROL,
+            VK_LSHIFT,
+            VK_RSHIFT,
+            VK_LMENU,
+            VK_RMENU,
+        ] {
+            if key_down(vk) {
+                let mut input = key_input(vk, true);
+                if vk == VK_RCONTROL || vk == VK_RMENU {
+                    // SAFETY: writing a plain field of the keyboard variant just built.
+                    unsafe { input.Anonymous.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY };
+                }
+                ups.push(input);
+            }
+        }
+        if let Some(vk) = main.filter(|vk| key_down(*vk)) {
+            ups.push(key_input(vk, true));
+        }
+        if ups.is_empty() {
+            return Ok(false);
+        }
+        send_batch(&ups).map(|()| true)
     }
 
     /// `modifier` down, `vk` down and up, `modifier` up, as a single atomic batch.
@@ -734,6 +931,10 @@ mod imp {
 
     pub fn conceal(_w: &OverlayWindow) {}
 
+    pub fn is_shown(_w: &OverlayWindow) -> bool {
+        true
+    }
+
     pub fn work_area() -> Option<egui::Rect> {
         None
     }
@@ -763,7 +964,10 @@ mod imp {
 
     /// Off Windows there is no foreground-window query here, so the hotkey stays unconditional
     /// rather than silently never firing.
-    pub fn foreground_is_game_or_overlay(_overlay: Option<&OverlayWindow>) -> bool {
+    pub fn foreground_is_game_or_overlay(
+        _overlay: Option<&OverlayWindow>,
+        _picker: Option<&PickerWindow>,
+    ) -> bool {
         true
     }
 
@@ -773,6 +977,28 @@ mod imp {
     /// No game lookup off Windows.
     pub fn find_game_window() -> Option<GameWindow> {
         None
+    }
+
+    /// Non-Windows stand-in for an own-process window handle.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct PickerWindow;
+
+    pub fn find_own_window_by_title(_title: &str) -> Option<PickerWindow> {
+        None
+    }
+
+    pub fn show_tool_noactivate(_w: &PickerWindow, _d: crate::skin::window::DockPx) -> bool {
+        false
+    }
+
+    pub fn hide_window(_w: &PickerWindow) {}
+
+    pub fn move_window(_w: &PickerWindow, _d: crate::skin::window::DockPx) -> bool {
+        false
+    }
+
+    pub fn owns_window(_w: &PickerWindow) -> bool {
+        false
     }
 
     /// Focusing is not supported off Windows.
@@ -800,6 +1026,16 @@ mod imp {
     }
 
     /// No key query off Windows.
+    pub fn keys_down(_vks: &[u16]) -> bool {
+        false
+    }
+
+    /// No game window off Windows.
+    pub fn foreground_game() -> Option<GameWindow> {
+        None
+    }
+
+    /// No key query off Windows.
     pub fn windows_key_held() -> bool {
         false
     }
@@ -816,6 +1052,11 @@ mod imp {
 
     /// Key injection is not supported off Windows.
     pub fn send_tap(_vk: u16) -> Result<(), String> {
+        Err("not supported on this platform".into())
+    }
+
+    /// Key injection is not supported off Windows.
+    pub fn release_held_keys(_main: Option<u16>) -> Result<bool, String> {
         Err("not supported on this platform".into())
     }
 
@@ -856,13 +1097,304 @@ mod imp {
 }
 
 pub use imp::{
-    ClipboardOwner, GameWindow, Monitor, OverlayWindow, clear_clipboard, clipboard_owner,
-    clipboard_sequence, conceal, delete_held, dock_left, find_game_window, focus_game,
-    foreground_is_game_or_overlay, from_frame, game_is_foreground, insert_held, modifiers_held,
-    monitor_scale, monitor_work_area_px, read_clipboard_text, reveal, send_chord, send_tap,
-    shell_execute_open, target_monitor, utc_offset_minutes, windows_key_held, work_area,
-    write_clipboard_text,
+    ClipboardOwner, GameWindow, Monitor, OverlayWindow, PickerWindow, clear_clipboard,
+    clipboard_owner, clipboard_sequence, conceal, delete_held, dock_left, find_game_window,
+    find_own_window_by_title, focus_game, foreground_game, foreground_is_game_or_overlay,
+    from_frame, game_is_foreground, hide_window, insert_held, is_shown, keys_down, modifiers_held,
+    monitor_scale, monitor_work_area_px, move_window, owns_window, read_clipboard_text,
+    release_held_keys, reveal, send_chord, send_tap, shell_execute_open, show_tool_noactivate,
+    target_monitor, utc_offset_minutes, windows_key_held, work_area, write_clipboard_text,
 };
+
+/// The start-up toast's window (see `overlay::toast`): a raw layered popup, independent of eframe,
+/// so it can show and fade while the root window is hidden.
+///
+/// - `WS_POPUP` with `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`: no
+///   taskbar or Alt+Tab entry, and it never takes focus (a click is answered `MA_NOACTIVATE`).
+/// - The composed plate goes in once through `UpdateLayeredWindow` as a premultiplied 32-bit DIB,
+///   so the box art's transparent corners are real; the fade only changes `SourceConstantAlpha`.
+/// - The fade is driven by a `SetTimer` on the toast's own window (about 60 Hz), not by the
+///   app's frames: while the root is hidden eframe only runs a frame about every 100 ms. The
+///   timer message is dispatched by winit's message loop, which serves every window of the thread.
+/// - A right-click starts the fast fade out; a left click does nothing. Once faded out the
+///   window hides itself and reports [`Toast::is_done`]; the app then drops it, which destroys it.
+#[cfg(windows)]
+mod toast_imp {
+    use std::cell::Cell;
+    use std::sync::OnceLock;
+    use std::time::{Duration, Instant};
+
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
+    use windows_sys::Win32::Graphics::Gdi::{
+        AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
+        CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, HBITMAP, HDC,
+        HGDIOBJ, SelectObject,
+    };
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW,
+        KillTimer, MA_NOACTIVATE, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE, SetTimer,
+        SetWindowLongPtrW, ShowWindow, ULW_ALPHA, UpdateLayeredWindow, WM_MOUSEACTIVATE,
+        WM_RBUTTONUP, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST, WS_POPUP,
+    };
+
+    use crate::overlay::toast::{self, ToastText};
+
+    const TIMER_ID: usize = 1;
+
+    /// What the window procedure reads; owned by [`Toast`], reached through `GWLP_USERDATA`.
+    /// Only ever touched on the thread that owns the window.
+    struct State {
+        start: Instant,
+        dismissed: Cell<Option<Duration>>,
+        done: Cell<bool>,
+        dc: HDC,
+        bitmap: HBITMAP,
+        old: HGDIOBJ,
+        size: SIZE,
+    }
+
+    /// A live toast window. Dropping it destroys the window at once.
+    pub struct Toast {
+        hwnd: HWND,
+        state: *mut State,
+    }
+
+    impl Toast {
+        /// Whether it has faded out completely (it is already hidden then).
+        pub fn is_done(&self) -> bool {
+            // SAFETY: `state` comes from `Box::into_raw` in `show_toast` and is freed only in
+            // `drop`, so it is live for as long as `self` is.
+            unsafe { (*self.state).done.get() }
+        }
+    }
+
+    impl Drop for Toast {
+        fn drop(&mut self) {
+            // SAFETY: `hwnd` is the window `show_toast` created and nothing else destroys it.
+            // The window procedure ignores messages once `GWLP_USERDATA` is cleared, which
+            // happens before the state is freed; the GDI objects were created in `show_toast`
+            // and the original bitmap is selected back before they are deleted.
+            unsafe {
+                KillTimer(self.hwnd, TIMER_ID);
+                SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
+                DestroyWindow(self.hwnd);
+                let state = Box::from_raw(self.state);
+                SelectObject(state.dc, state.old);
+                DeleteObject(state.bitmap as HGDIOBJ);
+                DeleteDC(state.dc);
+            }
+        }
+    }
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// Registers the window class once; `None` if Windows refused.
+    fn class_name() -> Option<&'static [u16]> {
+        static CLASS: OnceLock<Option<Vec<u16>>> = OnceLock::new();
+        CLASS
+            .get_or_init(|| {
+                let name = wide("FerrisFilterToast");
+                // SAFETY: a zeroed WNDCLASSEXW is valid plain data; `cbSize`, the procedure,
+                // the module handle of this exe and the NUL-terminated name (kept alive in the
+                // static) are set before it is passed.
+                let atom = unsafe {
+                    let mut wc: WNDCLASSEXW = std::mem::zeroed();
+                    wc.cbSize = std::mem::size_of::<WNDCLASSEXW>() as u32;
+                    wc.lpfnWndProc = Some(wndproc);
+                    wc.hInstance = GetModuleHandleW(std::ptr::null());
+                    wc.lpszClassName = name.as_ptr();
+                    RegisterClassExW(&wc)
+                };
+                (atom != 0).then_some(name)
+            })
+            .as_deref()
+    }
+
+    /// Pushes the plate at `alpha` (the bitmap and its size stay the same).
+    ///
+    /// # Safety
+    /// `hwnd` must be the toast's window and `state` its live state.
+    unsafe fn push(hwnd: HWND, state: &State, alpha: u8) {
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: alpha,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        let origin = POINT { x: 0, y: 0 };
+        // SAFETY (caller): the DC holds the toast's DIB; every pointer is to a live local or
+        // field; a null destination point keeps the window where it is.
+        unsafe {
+            UpdateLayeredWindow(
+                hwnd,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                &state.size,
+                state.dc,
+                &origin,
+                0,
+                &blend,
+                ULW_ALPHA,
+            );
+        }
+    }
+
+    unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        if msg == WM_MOUSEACTIVATE {
+            return MA_NOACTIVATE as LRESULT;
+        }
+        // SAFETY: reads this window's own user data, which is either 0 or the `State` pointer
+        // `show_toast` stored and `Toast::drop` clears before freeing it.
+        let ptr = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *const State;
+        if !ptr.is_null() {
+            // SAFETY: non-null means the owning `Toast` is alive (see above), on this thread.
+            let state = unsafe { &*ptr };
+            match msg {
+                WM_RBUTTONUP => {
+                    if state.dismissed.get().is_none() {
+                        state.dismissed.set(Some(state.start.elapsed()));
+                    }
+                    return 0;
+                }
+                WM_TIMER if wp == TIMER_ID => {
+                    match toast::alpha(state.start.elapsed(), state.dismissed.get()) {
+                        // SAFETY: our own window and its live state.
+                        Some(a) => unsafe { push(hwnd, state, a) },
+                        None => {
+                            state.done.set(true);
+                            // SAFETY: our own window; hiding it and stopping its timer only.
+                            unsafe {
+                                KillTimer(hwnd, TIMER_ID);
+                                ShowWindow(hwnd, SW_HIDE);
+                            }
+                        }
+                    }
+                    return 0;
+                }
+                _ => {}
+            }
+        }
+        // SAFETY: the default procedure with the arguments Windows passed in.
+        unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
+    }
+
+    /// Composes `text` for the game's monitor (the primary one without the game), places it
+    /// centred near the top of that monitor's work area and starts the fade. `None` when any
+    /// Win32 step fails (nothing is left behind then).
+    pub fn show_toast(text: &ToastText) -> Option<Toast> {
+        let class = class_name()?;
+        let m = super::imp::target_monitor()?;
+        let work = super::imp::monitor_work_area_px(&m)?;
+        let img = toast::compose(text, super::imp::monitor_scale(&m));
+        let (x, y) = toast::placement_px(work, img.width, img.height);
+        let (w, h) = (img.width as i32, img.height as i32);
+
+        // SAFETY: a zeroed BITMAPINFO is valid plain data; the header describes a top-down
+        // (negative height) 32-bit BI_RGB DIB of exactly the image's size, and the copy below
+        // writes `w * h * 4` bytes into the section CreateDIBSection allocated for it.
+        let (dc, bitmap, old) = unsafe {
+            let dc = CreateCompatibleDC(std::ptr::null_mut());
+            if dc.is_null() {
+                return None;
+            }
+            let mut bmi: BITMAPINFO = std::mem::zeroed();
+            bmi.bmiHeader = BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB,
+                ..std::mem::zeroed()
+            };
+            let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+            let bitmap =
+                CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+            if bitmap.is_null() || bits.is_null() {
+                DeleteDC(dc);
+                return None;
+            }
+            let bgra = img.premul_bgra();
+            std::ptr::copy_nonoverlapping(bgra.as_ptr(), bits.cast::<u8>(), bgra.len());
+            let old = SelectObject(dc, bitmap as HGDIOBJ);
+            (dc, bitmap, old)
+        };
+        let state = Box::into_raw(Box::new(State {
+            start: Instant::now(),
+            dismissed: Cell::new(None),
+            done: Cell::new(false),
+            dc,
+            bitmap,
+            old,
+            size: SIZE { cx: w, cy: h },
+        }));
+
+        // SAFETY: the class was registered above with this exe's module handle; the title is
+        // NUL-terminated and alive across the call; no parent, menu or create parameter.
+        let hwnd = unsafe {
+            let title = wide("FerrisFilter");
+            CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                class.as_ptr(),
+                title.as_ptr(),
+                WS_POPUP,
+                x,
+                y,
+                w,
+                h,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                GetModuleHandleW(std::ptr::null()),
+                std::ptr::null(),
+            )
+        };
+        if hwnd.is_null() {
+            // SAFETY: the state was never published to a window; free it and its GDI objects.
+            unsafe {
+                let state = Box::from_raw(state);
+                SelectObject(state.dc, state.old);
+                DeleteObject(state.bitmap as HGDIOBJ);
+                DeleteDC(state.dc);
+            }
+            return None;
+        }
+        let toast = Toast { hwnd, state };
+        // SAFETY: our own new window; the state pointer stays valid until `Toast::drop`, which
+        // clears it first. The first push at alpha 0 gives the layered window its bitmap before
+        // it is shown, so it never shows uninitialised content.
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
+            push(hwnd, &*state, 0);
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            if SetTimer(hwnd, TIMER_ID, toast::TICK.as_millis() as u32, None) == 0 {
+                return None; // `toast` drops here and destroys the window.
+            }
+        }
+        Some(toast)
+    }
+}
+
+#[cfg(not(windows))]
+mod toast_imp {
+    /// Non-Windows stand-in: no toast is ever shown.
+    pub struct Toast;
+
+    impl Toast {
+        pub fn is_done(&self) -> bool {
+            true
+        }
+    }
+
+    pub fn show_toast(_text: &crate::overlay::toast::ToastText) -> Option<Toast> {
+        None
+    }
+}
+
+pub use toast_imp::{Toast, show_toast};
 
 #[cfg(test)]
 mod predicate_tests {
@@ -915,6 +1447,12 @@ mod tests {
     #[test]
     fn find_game_window_enumerates_without_panicking() {
         let _ = super::find_game_window();
+    }
+
+    /// No such window exists, so the lookup must come back empty.
+    #[test]
+    fn find_own_window_by_title_misses_unknown_title() {
+        assert!(super::find_own_window_by_title("ferrisfilter-no-such-window").is_none());
     }
 
     /// Read-only: the sequence number is a counter, nothing is asserted about its value.

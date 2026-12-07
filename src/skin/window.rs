@@ -8,8 +8,10 @@
 //! The overlay docks through `overlay::win::dock_left`, which finds the monitor the game is on
 //! (the primary monitor when it is not running), reads that monitor's work area and DPI, and
 //! places the window with `SetWindowPos` in physical pixels using [`dock_rect_px`] below.
+//!
+//! [`center_rect_px`] centres a fixed-size window on a physical rect (the picker window).
 
-use egui::{Rect, pos2, vec2};
+use egui::{Rect, Vec2, pos2, vec2};
 
 /// Where a window `width` points wide should go to fill the left edge of `work_area_px`
 /// (physical pixels) at full height, in logical points.
@@ -46,6 +48,49 @@ pub fn dock_rect_px(work_area_px: Rect, scale: f32, width_pt: f32) -> DockPx {
         y: work_area_px.min.y.round() as i32,
         w,
         h: work_area_px.height().round() as i32,
+    }
+}
+
+/// Centres a window `size_pt` points large at `scale` (DPI / 96) on `target_px`, a physical-pixel
+/// rect on any monitor (negative origins allowed). The result is never larger than the target;
+/// a non-positive scale counts as 1.0 and an odd leftover pixel lands on the right/bottom gap.
+pub fn center_rect_px(target_px: Rect, scale: f32, size_pt: Vec2) -> DockPx {
+    let scale = if scale > 0.0 { scale } else { 1.0 };
+    let tw = target_px.width().round() as i32;
+    let th = target_px.height().round() as i32;
+    let w = ((size_pt.x * scale).round() as i32).clamp(1, tw.max(1));
+    let h = ((size_pt.y * scale).round() as i32).clamp(1, th.max(1));
+    DockPx {
+        x: target_px.min.x.round() as i32 + (tw - w) / 2,
+        y: target_px.min.y.round() as i32 + (th - h) / 2,
+        w,
+        h,
+    }
+}
+
+/// A window of `size_pt` centred horizontally on `target_px` whose bottom edge sits `below_pt`
+/// under the target's centre (clamped into the target): a window that grows or shrinks keeps
+/// its bottom where it was, like the game's tooltip above the item it describes.
+pub fn bottom_anchored_rect_px(
+    target_px: Rect,
+    scale: f32,
+    size_pt: Vec2,
+    below_pt: f32,
+) -> DockPx {
+    let scale = if scale > 0.0 { scale } else { 1.0 };
+    let tw = target_px.width().round() as i32;
+    let th = target_px.height().round() as i32;
+    let w = ((size_pt.x * scale).round() as i32).clamp(1, tw.max(1));
+    let h = ((size_pt.y * scale).round() as i32).clamp(1, th.max(1));
+    let top = target_px.min.y.round() as i32;
+    let bottom_max = top + th;
+    let bottom =
+        (target_px.center().y.round() as i32 + (below_pt * scale).round() as i32).min(bottom_max);
+    DockPx {
+        x: target_px.min.x.round() as i32 + (tw - w) / 2,
+        y: (bottom - h).max(top),
+        w,
+        h,
     }
 }
 
@@ -168,5 +213,142 @@ mod tests {
     fn dock_px_bad_scale_is_one() {
         let d = dock_rect_px(wa(0.0, 0.0, 1920.0, 1080.0), 0.0, 660.0);
         assert_eq!(d.w, 660);
+    }
+
+    fn c(t: Rect, scale: f32) -> DockPx {
+        center_rect_px(t, scale, vec2(520.0, 420.0))
+    }
+
+    #[test]
+    fn center_px_100() {
+        assert_eq!(
+            c(wa(0.0, 0.0, 1920.0, 1080.0), 1.0),
+            DockPx {
+                x: 700,
+                y: 330,
+                w: 520,
+                h: 420
+            }
+        );
+    }
+
+    #[test]
+    fn center_px_125() {
+        assert_eq!(
+            c(wa(0.0, 0.0, 1920.0, 1080.0), 1.25),
+            DockPx {
+                x: 635,
+                y: 277,
+                w: 650,
+                h: 525
+            }
+        );
+    }
+
+    #[test]
+    fn center_px_150() {
+        assert_eq!(
+            c(wa(0.0, 0.0, 1920.0, 1080.0), 1.5),
+            DockPx {
+                x: 570,
+                y: 225,
+                w: 780,
+                h: 630
+            }
+        );
+    }
+
+    #[test]
+    fn center_px_200() {
+        assert_eq!(
+            c(wa(0.0, 0.0, 1920.0, 1080.0), 2.0),
+            DockPx {
+                x: 440,
+                y: 120,
+                w: 1040,
+                h: 840
+            }
+        );
+    }
+
+    #[test]
+    fn center_px_negative_origin_200() {
+        assert_eq!(
+            c(wa(-2560.0, 0.0, 0.0, 1400.0), 2.0),
+            DockPx {
+                x: -1800,
+                y: 280,
+                w: 1040,
+                h: 840
+            }
+        );
+    }
+
+    #[test]
+    fn center_px_right_monitor_taskbar_150() {
+        assert_eq!(
+            c(wa(1920.0, 0.0, 3840.0, 1032.0), 1.5),
+            DockPx {
+                x: 2490,
+                y: 201,
+                w: 780,
+                h: 630
+            }
+        );
+    }
+
+    #[test]
+    fn center_px_clamps_to_small_target() {
+        assert_eq!(
+            c(wa(0.0, 0.0, 500.0, 400.0), 1.0),
+            DockPx {
+                x: 0,
+                y: 0,
+                w: 500,
+                h: 400
+            }
+        );
+    }
+
+    #[test]
+    fn center_px_bad_scale_is_one() {
+        let one = c(wa(0.0, 0.0, 1920.0, 1080.0), 1.0);
+        assert_eq!(c(wa(0.0, 0.0, 1920.0, 1080.0), 0.0), one);
+        assert_eq!(c(wa(0.0, 0.0, 1920.0, 1080.0), -1.0), one);
+    }
+
+    #[test]
+    fn center_px_always_inside_and_balanced() {
+        let targets = [
+            wa(0.0, 0.0, 1920.0, 1080.0),
+            wa(-2560.0, 0.0, 0.0, 1400.0),
+            wa(1920.0, 0.0, 3840.0, 1032.0),
+            wa(0.0, -1080.0, 1920.0, 0.0),
+        ];
+        for t in targets {
+            for s in [1.0, 1.25, 1.5, 2.0] {
+                let d = c(t, s);
+                let (l, r) = (d.x - t.min.x as i32, t.max.x as i32 - (d.x + d.w));
+                let (tp, b) = (d.y - t.min.y as i32, t.max.y as i32 - (d.y + d.h));
+                assert!(l >= 0 && r >= 0 && tp >= 0 && b >= 0, "{t:?} {s} {d:?}");
+                assert!((l - r).abs() <= 1 && (tp - b).abs() <= 1, "{t:?} {s} {d:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn bottom_anchored_keeps_the_bottom_edge() {
+        let work = Rect::from_min_size(pos2(0.0, 0.0), vec2(1920.0, 1040.0));
+        let a = bottom_anchored_rect_px(work, 1.0, vec2(420.0, 500.0), 300.0);
+        let b = bottom_anchored_rect_px(work, 1.0, vec2(420.0, 560.0), 300.0);
+        assert_eq!((a.x, a.w), (750, 420));
+        assert_eq!(a.y + a.h, 820);
+        assert_eq!(b.y + b.h, 820);
+        // too tall: pinned to the top
+        let c = bottom_anchored_rect_px(work, 1.0, vec2(420.0, 1000.0), 300.0);
+        assert_eq!(c.y, 0);
+        // scaled
+        let d = bottom_anchored_rect_px(work, 2.0, vec2(420.0, 200.0), 100.0);
+        assert_eq!((d.w, d.h, d.y + d.h), (840, 400, 720));
     }
 }

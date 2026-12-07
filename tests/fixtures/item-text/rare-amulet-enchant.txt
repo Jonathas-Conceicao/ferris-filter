@@ -1,0 +1,26 @@
+Item Class: Amulets
+Rarity: Rare
+Doom Medallion
+Gold Amulet
+--------
+Requires: Level 55
+--------
+Item Level: 81
+--------
+Allocates Heavy Ammunition (enchant)
+--------
+{ Implicit Modifier }
+14(12-20)% increased Rarity of Items found
+--------
+{ Prefix Modifier "Vivid" (Tier: 3) — Life }
++81(70-84) to maximum Life
+{ Prefix Modifier "Reflecting" (Tier: 4) — Defences }
++26(24-29) to maximum Energy Shield
+{ Fractured Suffix Modifier "of the Storm" (Tier: 3) — Elemental, Lightning, Resistance }
++33(31-35)% to Lightning Resistance
+{ Suffix Modifier "of the Wind" (Tier: 4) — Attribute }
++21(21-24) to Dexterity
+{ Desecrated Suffix Modifier "of Ulaman" (Tier: 2) — Elemental, Cold, Chaos, Resistance }
++12(9-13)% to Cold and Chaos Resistances
+--------
+Fractured Item

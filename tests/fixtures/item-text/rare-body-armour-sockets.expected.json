@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Body Armours",
+  "rarity": "Rare",
+  "name": "Corpse Shell",
+  "base_line": "Soldier Cuirass",
+  "base_type": "Soldier Cuirass",
+  "base_recovery": "second-line",
+  "item_level": 80,
+  "quality": 20,
+  "rune_sockets": 3,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": "Full AR",
+  "refused": null
+}

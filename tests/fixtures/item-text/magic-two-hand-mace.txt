@@ -1,0 +1,16 @@
+Item Class: Two Hand Maces
+Rarity: Magic
+Heavy Temple Maul of the Lynx
+--------
+Physical Damage: 41-84 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.20
+--------
+Requires: Level 28, 52 Str
+--------
+Item Level: 32
+--------
+{ Prefix Modifier "Heavy" (Tier: 6) — Damage, Physical, Attack }
+38(35-44)% increased Physical Damage
+{ Suffix Modifier "of the Lynx" (Tier: 7) — Attribute }
++11(9-12) to Dexterity

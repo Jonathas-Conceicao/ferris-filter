@@ -105,14 +105,16 @@ struct ConfigPart {
     tiers_guard: Option<Vec<u8>>,
 }
 
-/// The pending show / hide hotkey written into `ff-settings.json`, every other key kept. Not part
+/// The pending chords (show / hide and pick item) written into `ff-settings.json` in one write,
+/// every other key kept. Not part
 /// of the changed-on-disk check (the file has no load baseline): its guard is the bytes read in
 /// [`prepare`].
 struct SettingsPart {
     path: PathBuf,
     guard: Option<Vec<u8>>,
     new: Vec<u8>,
-    chord: Chord,
+    chord: Option<Chord>,
+    pick: Option<Chord>,
 }
 
 struct FilterPart {
@@ -133,7 +135,48 @@ pub struct Prepared {
 impl Prepared {
     /// The chord this Apply saves into `ff-settings.json`, if a hotkey edit is pending.
     pub fn hotkey(&self) -> Option<Chord> {
-        self.settings.as_ref().map(|s| s.chord)
+        self.settings.as_ref().and_then(|s| s.chord)
+    }
+
+    /// The pick item chord this Apply saves into `ff-settings.json`, if one is pending.
+    pub fn pick_hotkey(&self) -> Option<Chord> {
+        self.settings.as_ref().and_then(|s| s.pick)
+    }
+
+    /// Keeps the two saved chords apart. Only pending chords are written, so the other key keeps
+    /// its saved text, which can be a stale chord the overlay is not using (a start-up fallback
+    /// ran on another one). When that stale text equals the pending chord, the next launch would
+    /// drop `pick_hotkey` as the same as `hotkey`; the other key is then also written, as the
+    /// chord its row shows (`toggle_shown` / `pick_shown`), which the capture check already keeps
+    /// different from the pending one.
+    pub fn keep_saved_chords_apart(
+        &mut self,
+        toggle_shown: Option<Chord>,
+        pick_shown: Option<Chord>,
+    ) {
+        let Some(s) = self.settings.as_mut() else {
+            return;
+        };
+        let (toggle, pick) = settings::saved_chords(&s.new);
+        let toggle = toggle.unwrap_or(crate::overlay::chord::DEFAULT);
+        if pick != Some(toggle) {
+            return;
+        }
+        let (hotkey, pick) = match (s.chord, s.pick) {
+            (None, Some(p)) => (toggle_shown.filter(|c| *c != p), None),
+            (Some(t), None) => (None, pick_shown.filter(|c| *c != t)),
+            _ => return,
+        };
+        if hotkey.is_none() && pick.is_none() {
+            return;
+        }
+        if let Ok(new) = settings::render_chords(
+            Some(&s.new),
+            hotkey.map(|c| c.text()).as_deref(),
+            pick.map(|c| c.text()).as_deref(),
+        ) {
+            s.new = new;
+        }
     }
 
     /// The economy section was priced from the early-league fallback pair.
@@ -165,6 +208,13 @@ pub struct Committed {
     /// The chord saved into `ff-settings.json` (written, or already holding those exact bytes);
     /// `None` when no hotkey edit was part of the Apply.
     pub hotkey_saved: Option<Chord>,
+    /// The pick item chord saved into `ff-settings.json` (same rules as `hotkey_saved`).
+    pub pick_saved: Option<Chord>,
+    /// The usable `hotkey` / `pick_hotkey` chords of the settings bytes this commit wrote (as
+    /// [`settings::saved_chords`] reads them); `None` when `ff-settings.json` was not part of the
+    /// Apply. It can hold a key `hotkey_saved` / `pick_saved` does not report: the other chord
+    /// [`Prepared::keep_saved_chords_apart`] also wrote.
+    pub saved_pair: Option<(Option<Chord>, Option<Chord>)>,
 }
 
 fn read_now(path: &Path) -> Result<Option<Vec<u8>>, ApplyAllError> {
@@ -309,21 +359,28 @@ pub fn prepare(
 
     // 4. The pending hotkey: rendered into ff-settings.json keeping every other key. A file that
     // exists but cannot be used refuses the Apply and is never replaced.
-    let settings_part = match config.and_then(ConfigState::hotkey_pending) {
-        Some(chord) => {
+    let pending_chord = config.and_then(ConfigState::hotkey_pending);
+    let pending_pick = config.and_then(ConfigState::pick_hotkey_pending);
+    let settings_part = match pending_chord.or(pending_pick) {
+        Some(_) => {
             let path = settings::path(root);
             let guard = match fs::read(&path) {
                 Ok(b) => Some(b),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => None,
                 Err(_) => return Err(ApplyAllError::Invalid(SETTINGS_UNUSABLE.to_string())),
             };
-            let new = settings::render_hotkey(guard.as_deref(), &chord.text())
-                .map_err(|()| ApplyAllError::Invalid(SETTINGS_UNUSABLE.to_string()))?;
+            let new = settings::render_chords(
+                guard.as_deref(),
+                pending_chord.map(|c| c.text()).as_deref(),
+                pending_pick.map(|c| c.text()).as_deref(),
+            )
+            .map_err(|()| ApplyAllError::Invalid(SETTINGS_UNUSABLE.to_string()))?;
             Some(SettingsPart {
                 path,
                 guard,
                 new,
-                chord,
+                chord: pending_chord,
+                pick: pending_pick,
             })
         }
         None => None,
@@ -481,11 +538,18 @@ pub(crate) fn commit_with(
 
     // Success: only now do the baselines move.
     // The settings target was committed (written, or unchanged with identical bytes).
-    let hotkey_saved = settings_part.map(|s| s.chord);
+    let hotkey_saved = settings_part.as_ref().and_then(|s| s.chord);
+    let pick_saved = settings_part.as_ref().and_then(|s| s.pick);
+    let saved_pair = settings_part
+        .as_ref()
+        .map(|s| settings::saved_chords(&s.new));
     if let (Some(part), Some(state)) = (config_part, config) {
         state.adopt(part.write);
         if hotkey_saved.is_some() {
             state.clear_hotkey();
+        }
+        if pick_saved.is_some() {
+            state.clear_pick_hotkey();
         }
     }
     let filter = filter_part.map(|f| {
@@ -505,6 +569,8 @@ pub(crate) fn commit_with(
         filter,
         used_fallback,
         hotkey_saved,
+        pick_saved,
+        saved_pair,
     })
 }
 
@@ -1308,6 +1374,13 @@ mod tests {
         key: ChordKey::Letter(b'K'),
     };
 
+    const CTRL_ALT_P: Chord = Chord {
+        ctrl: true,
+        shift: false,
+        alt: true,
+        key: ChordKey::Letter(b'P'),
+    };
+
     fn settings_file(root: &Path) -> PathBuf {
         settings::path(root)
     }
@@ -1373,6 +1446,115 @@ mod tests {
         assert_eq!(v["filter"], "a.filter");
         assert_eq!(v["collapsed_sections"]["a.filter"]["X"], true);
         assert_eq!(v["future"], serde_json::json!([1, 2]));
+    }
+
+    #[test]
+    fn a_pick_edit_writes_only_pick_hotkey_and_keeps_other_keys() {
+        use crate::overlay::chord::PICK_DEFAULT;
+        let fx = Fixture::new();
+        let path = settings_file(fx.root.path());
+        fs::write(&path, br#"{"league":"X"}"#).unwrap();
+        let mut cfg = fx.config();
+        cfg.set_pick_hotkey(CTRL_ALT_P, Some(PICK_DEFAULT));
+        let p = prepare(fx.root.path(), Some(&cfg), None, false).unwrap();
+        assert_eq!(p.pick_hotkey(), Some(CTRL_ALT_P));
+        assert_eq!(p.hotkey(), None);
+        let done = commit(p, Some(&mut cfg), None).unwrap();
+        assert_eq!(done.pick_saved, Some(CTRL_ALT_P));
+        assert_eq!(done.hotkey_saved, None);
+        let v: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(v["pick_hotkey"], "Ctrl+Alt+P");
+        assert_eq!(v["league"], "X");
+        assert!(v.get("hotkey").is_none());
+        assert_eq!(cfg.pick_hotkey_pending(), None);
+    }
+
+    #[test]
+    fn a_pending_chord_equal_to_the_other_keys_stale_text_also_writes_the_other_key() {
+        use crate::overlay::chord::PICK_DEFAULT;
+        // The saved hotkey Ctrl+Alt+K was in use at start-up, so show / hide runs on the default;
+        // the pick row takes Ctrl+Alt+K. The stale hotkey text is replaced with the shown chord.
+        let fx = Fixture::new();
+        let path = settings_file(fx.root.path());
+        fs::write(&path, br#"{"hotkey":"Ctrl+Alt+K","league":"X"}"#).unwrap();
+        let mut cfg = fx.config();
+        cfg.set_pick_hotkey(CTRL_ALT_K, Some(PICK_DEFAULT));
+        let mut p = prepare(fx.root.path(), Some(&cfg), None, false).unwrap();
+        p.keep_saved_chords_apart(Some(DEFAULT), Some(PICK_DEFAULT));
+        assert_eq!(p.hotkey(), None, "only the pick chord is registered anew");
+        commit(p, Some(&mut cfg), None).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(
+            settings::saved_chords(&bytes),
+            (Some(DEFAULT), Some(CTRL_ALT_K))
+        );
+        let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(v["league"], "X");
+
+        // The mirror: a stale saved pick chord equal to the pending show / hide chord.
+        let fx = Fixture::new();
+        let path = settings_file(fx.root.path());
+        fs::write(&path, br#"{"pick_hotkey":"Ctrl+Alt+K"}"#).unwrap();
+        let mut cfg = fx.config();
+        cfg.set_hotkey(CTRL_ALT_K, Some(DEFAULT));
+        let mut p = prepare(fx.root.path(), Some(&cfg), None, false).unwrap();
+        p.keep_saved_chords_apart(Some(DEFAULT), Some(PICK_DEFAULT));
+        commit(p, Some(&mut cfg), None).unwrap();
+        assert_eq!(
+            settings::saved_chords(&fs::read(&path).unwrap()),
+            (Some(CTRL_ALT_K), Some(PICK_DEFAULT))
+        );
+
+        // No collision: the other key is left as it was.
+        let fx = Fixture::new();
+        let path = settings_file(fx.root.path());
+        fs::write(&path, br#"{"hotkey":"Ctrl+Alt+K"}"#).unwrap();
+        let mut cfg = fx.config();
+        cfg.set_pick_hotkey(CTRL_ALT_P, Some(PICK_DEFAULT));
+        let mut p = prepare(fx.root.path(), Some(&cfg), None, false).unwrap();
+        p.keep_saved_chords_apart(Some(DEFAULT), Some(PICK_DEFAULT));
+        commit(p, Some(&mut cfg), None).unwrap();
+        assert_eq!(
+            settings::saved_chords(&fs::read(&path).unwrap()),
+            (Some(CTRL_ALT_K), Some(CTRL_ALT_P))
+        );
+    }
+
+    #[test]
+    fn both_chord_edits_are_one_write() {
+        use crate::overlay::chord::PICK_DEFAULT;
+        let fx = Fixture::new();
+        let mut cfg = fx.config();
+        cfg.set_hotkey(CTRL_ALT_K, Some(DEFAULT));
+        cfg.set_pick_hotkey(CTRL_ALT_P, Some(PICK_DEFAULT));
+        let p = prepare(fx.root.path(), Some(&cfg), None, false).unwrap();
+        let done = commit(p, Some(&mut cfg), None).unwrap();
+        assert_eq!(done.hotkey_saved, Some(CTRL_ALT_K));
+        assert_eq!(done.pick_saved, Some(CTRL_ALT_P));
+        let v: serde_json::Value =
+            serde_json::from_slice(&fs::read(settings_file(fx.root.path())).unwrap()).unwrap();
+        assert_eq!(v["hotkey"], "Ctrl+Alt+K");
+        assert_eq!(v["pick_hotkey"], "Ctrl+Alt+P");
+        assert!(!cfg.chords_dirty());
+    }
+
+    #[test]
+    fn an_unusable_settings_file_refuses_a_pick_apply() {
+        use crate::overlay::chord::PICK_DEFAULT;
+        for bad in [&b"{not json"[..], &b"[1]"[..]] {
+            let fx = Fixture::new();
+            let path = settings_file(fx.root.path());
+            fs::write(&path, bad).unwrap();
+            let mut cfg = fx.config();
+            cfg.set_pick_hotkey(CTRL_ALT_P, Some(PICK_DEFAULT));
+            let r = prepare(fx.root.path(), Some(&cfg), None, false);
+            assert_eq!(
+                r.err(),
+                Some(ApplyAllError::Invalid(SETTINGS_UNUSABLE.to_string()))
+            );
+            assert_eq!(fs::read(&path).unwrap(), bad);
+            assert!(cfg.pick_hotkey_dirty());
+        }
     }
 
     #[test]

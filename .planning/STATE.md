@@ -1,16 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v0.7.2
-milestone_name: Small UI Improvements
+milestone: v0.8.0
+milestone_name: Item Picker
 status: complete
-stopped_at: v0.7.2 milestone complete (shipped 2026-10-24)
-last_updated: "2026-10-24T12:00:00.000Z"
-last_activity: 2026-10-24 -- v0.7.2 milestone archived on the milestone branch (merge and tag v0.7.2 still to do)
+stopped_at: v0.8.0 milestone complete (shipped 2026-12-07)
+last_updated: "2026-12-07T18:00:00.000Z"
+last_activity: 2026-12-07 -- v0.8.0 milestone archived on the milestone branch (merge and tag v0.8.0 still to do)
 progress:
-  total_phases: 8
-  completed_phases: 8
-  total_plans: 24
-  completed_plans: 24
+  total_phases: 6
+  completed_phases: 6
+  total_plans: 27
+  completed_plans: 27
   percent: 100
 ---
 
@@ -18,23 +18,23 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-24)
+See: .planning/PROJECT.md (updated 2026-12-07)
 
 **Core value:** `generate` turns the config into a correct, deterministic PoE2 loot filter.
 **Current focus:** Planning the next milestone (`/gsd-new-milestone`)
 
 ## Current Position
 
-Milestone: v0.7.2 Small UI Improvements — ✅ shipped 2026-10-24
-(Phases 43-50, 24 plans plus the inline Release Review; archived to `milestones/v0.7.2-*`).
-Status: Between milestones; the squash-merge to `main` and the `v0.7.2` tag are still to do.
-Last activity: 2026-10-24 -- v0.7.2 milestone complete
+Milestone: v0.8.0 Item Picker — ✅ shipped 2026-12-07
+(Phases 51-56, 27 plans; archived to `milestones/v0.8.0-*`).
+Status: Between milestones; the squash-merge to `main` and the `v0.8.0` tag are still to do.
+Last activity: 2026-12-07 -- v0.8.0 milestone complete
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 212 (v0.1: 14 · v0.2: 7 · v0.3: 5 · v0.4: 16 · v0.5: 71 · v0.6: 30 · v0.7: 45 · v0.7.2: 24)
+- Total plans completed: 239 (v0.1: 14 · v0.2: 7 · v0.3: 5 · v0.4: 16 · v0.5: 71 · v0.6: 30 · v0.7: 45 · v0.7.2: 24 · v0.8.0: 27)
 
 **By Milestone:**
 
@@ -48,6 +48,7 @@ Last activity: 2026-10-24 -- v0.7.2 milestone complete
 | v0.6 New PoE2-based Tool UI | 7 | 30 | 281 | 3 days |
 | v0.7 Initial Public Release and Strictness Selector | 7 | 45 | 261 | 2 days |
 | v0.7.2 Small UI Improvements | 8 | 24 | 200 | 2 days |
+| v0.8.0 Item Picker | 6 | 27 | 228 | 2 days |
 
 Per-plan timings for archived milestones live in the phase SUMMARY.md files under
 `.planning/phases/` (see also `.planning/RETROSPECTIVE.md` for cross-milestone trends).
@@ -89,10 +90,23 @@ Per-plan timings for archived milestones live in the phase SUMMARY.md files unde
 | Phase 33 P02 | 50min | 2 tasks | 1 files |
 | Phase 33 P04 | 75min | 3 tasks | 2 files |
 | Phase 36 P07 | 40min | 2 tasks | 6 files |
+| Phase 55 P02 | 45min | 2 tasks | 9 files |
+| Phase 55 P03 | ~2h | 2 tasks | 2 files |
+| Phase 55 P04 | 20min | 2 tasks | 2 files |
+| Phase 55 P05 | ~1h | 2 tasks | 6 files |
+| Phase 56 P01 | 45min | 3 tasks | 19 files |
+| Phase 56 P02 | 45min | 3 tasks | 9 files |
+| Phase 56 P03 | 25min | 3 tasks | 5 files |
+| Phase 55 P07 | 40min | 5 tasks | 20 files |
 
 ## Accumulated Context
 
 ### Roadmap Evolution
+
+- v0.8.0 roadmap created (2026-12-06): Phases 51-56 - spikes + item sample corpus, item parser +
+  picker core (pure), pick hotkey + capture, item icon pack pipeline + shipping, picker window +
+  confirm/cancel, Release Review (last). 52-54 depend on 51 and can run in parallel; 55 needs
+  52-54. Research flags: 51, 54. UI phases 53 and 55 carry UI hint: yes.
 
 - v0.7.2 roadmap created (2026-10-23): Phases 43-50 - style alpha, Auto Detect styles, economy
   tier-range names, request throttling + CLI user agent, customizable hotkey, game-art widgets,
@@ -220,6 +234,17 @@ work (carried forward past the v0.3 close):
 - v0.7.2: hotkey Apply is validate -> register -> write; `ff-settings.json` is the fourth all-or-none Apply target
 - v0.7.2: drag reorder replaced the arrow model on rules and custom styles (arrow API deleted in the Release Review); section headers keep their arrows, padlocked when blocked; no `moved across Continue` flag
 - v0.7.2: request throttling is overlay-only, success-only, persisted in `ff-state.json`; the CLI is never throttled
+- 55-02: locked_body wraps economy_body; locked row keeps a disabled drag handle
+- Phase 55-03: pick_other_changes counts one per pending area; Confirm reuses run_apply; dead session posts 'Pick ended', Apply ends silently
+- 55-04: picker view returns deferred PickerOutput; rows via ff_field_row; Enter confirms only when keys_live and name field unfocused
+- 55-05: picker preflight reads tier/load/config flags, not Config/Economy bars (those go quiet on nothing-to-apply)
+- Ground-label picking documented as untested until in-game check
+- 56-03: CHANGELOG 0.8.0 has no Fixed section; every fix since v0.7.2 fixed in-milestone code
+- 55-07: picker viewport stays opaque (eframe 0.36 draws a transparent child viewport white on Windows); window fitted to its lines with a Win32 move, bottom edge fixed
+- v0.8.0: a successful pick leaves the item text on the clipboard; only a failed copy restores the user's text (PICK-04, author at UAT)
+- v0.8.0: the picker is drawn like the game's item tooltip (55-07); the Item level line was dropped; Escape hides and never cancels
+- v0.8.0: `item-icons.json` is built into `ff.exe`; only `item-icons.pack` and `ITEM-ICONS-NOTICE.txt` ship beside it
+- v0.8.0: `ff` starts in the tray with a start-up toast when the game runs (55-08)
 
 ### Pending Todos
 
@@ -350,6 +375,15 @@ Found while working, deliberately left alone rather than guessed at (2026-09-10)
 
 ## Deferred Items
 
+Items at the **v0.8.0** close on 2026-12-07 (milestone audit `passed`, see
+milestones/v0.8.0-MILESTONE-AUDIT.md). Every phase 51-56 VERIFICATION file is `passed` and every
+HUMAN-UAT is complete (cb7a4f3; Phase 55: 26 pass, 2 skipped, 1 n/a of 29). No new open
+artifacts; the audit's three minor notes are the only new item.
+
+| Category | Item | Status |
+|----------|------|--------|
+| tech_debt | v0.8.0 audit tech_debt list | see milestones/v0.8.0-MILESTONE-AUDIT.md (silent Ctrl+V drop while busy, unused `view` params in picker_view, separate icon file lists in the installer and package.sh) |
+
 Items acknowledged and deferred at the **v0.7.2** close on 2026-10-24 (open-artifact audit: 30
 items; milestone audit `tech_debt`, debt accepted, see milestones/v0.7.2-MILESTONE-AUDIT.md). The
 author verified every manual check of phases 44-49 at close (results in
@@ -427,11 +461,11 @@ Items carried from the **v0.1** close on 2026-05-28:
 
 ## Session Continuity
 
-Last session: 2026-10-24
-Stopped at: v0.7.2 milestone complete (archived on the milestone branch; not merged, tagged or pushed)
+Last session: 2026-12-07
+Stopped at: v0.8.0 milestone complete (archived on the milestone branch; not merged, tagged or pushed)
 Resume file: None
 
 ## Operator Next Steps
 
-- Push `milestone/v0.7.2-small-ui-improvements`, squash-merge it into `main`, tag `v0.7.2` on the merge commit and push the tag (PROJECT.md → Git Workflow)
+- Push `milestone/v0.8.0-item-picker`, squash-merge it into `main`, tag `v0.8.0` on the merge commit and push the tag (PROJECT.md → Git Workflow)
 - Start the next milestone with /gsd-new-milestone

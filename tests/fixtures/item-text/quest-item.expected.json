@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: invented",
+  "flavour": "unknown",
+  "item_class": "Quest Items",
+  "rarity": "Normal",
+  "name": "Ancient Tablet",
+  "base_line": null,
+  "base_type": "Ancient Tablet",
+  "base_recovery": "single-line",
+  "item_level": null,
+  "quality": null,
+  "rune_sockets": null,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

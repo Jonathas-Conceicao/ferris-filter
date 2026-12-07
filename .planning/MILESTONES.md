@@ -1,5 +1,36 @@
 # Milestones
 
+## v0.8.0 — Item Picker
+
+**Shipped:** 2026-12-07
+**Phases:** 51-56 (6) · **Plans:** 27 · **Commits:** 228 · **Tests:** 2,320 passing (`cargo test --locked`)
+**Timeline:** 2026-12-06 → 2026-12-07 · **Code:** ~108,500 lines Rust (+18,703/-355 across 141 files)
+
+**Delivered:** hover an item in game, press a hotkey, and turn the copied item into a filter rule
+through a picker drawn like the game's item tooltip.
+
+**Key accomplishments:**
+
+1. **Item parser and picker lines** — copied English item text becomes an item; one data table
+   (`src/picker/entries.rs`) builds the picker lines and the pending `Picked: <base>` rule.
+2. **Pick hotkey** — `Ctrl+Shift+F` over the game sends one Ctrl+C, safely (waits for the chord's
+   release, accepts only changed item text), with its own keybind row on CONFIG.
+3. **Item icon pack** — `ff-art items` builds 2,670 game icons into one 10.8 MB WebP pack shipped
+   beside `ff.exe`; its index is built into `ff.exe`, and an unknown base shows a fallback tile.
+4. **Tooltip-styled picker** — the item's icon and lines that cycle on click (back on
+   right-click), a style picker, Confirm = Apply plus the in-game reload, Cancel restores the
+   document byte for byte.
+5. **Paste from other tools** — Ctrl+V in the overlay opens clipboard item text in the picker.
+6. **Tray start** — `ff` starts in the tray and shows a fading start-up toast when the game runs.
+   Version 0.8.0.
+
+**Audit:** `passed` — 30/30 requirements, 6/6 phases, 7/7 integration, 5/5 flows; three minor
+tech-debt notes (see milestones/v0.8.0-MILESTONE-AUDIT.md). The author completed every phase's
+HUMAN-UAT (Phase 55: 26 pass, 2 skipped, 1 n/a of 29).
+
+**Known deferred items at close:** none new; the earlier UAT and verification leftovers stay in
+STATE.md Deferred Items.
+
 ## v0.7.2 — Small UI Improvements
 
 **Shipped:** 2026-10-24

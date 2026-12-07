@@ -1,0 +1,15 @@
+Item Class: Rings
+Rarity: Rare
+Storm Knot
+Prismatic Ring
+--------
+Requires: Level 52
+--------
+Item Level: 79
+--------
++9% to all Elemental Resistances
+--------
++64 to maximum Mana
++58 to maximum Life
++29% to Lightning Resistance
+14% increased Rarity of Items found

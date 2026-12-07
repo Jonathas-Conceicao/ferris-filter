@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: invented",
+  "flavour": "unknown",
+  "item_class": "Jewels",
+  "rarity": "Magic",
+  "name": "Sapphire Jewel of Burning",
+  "base_line": null,
+  "base_type": "Sapphire Jewel",
+  "base_recovery": "magic-name",
+  "item_level": 60,
+  "quality": null,
+  "rune_sockets": null,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

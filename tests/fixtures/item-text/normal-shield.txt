@@ -1,0 +1,13 @@
+Item Class: Shields
+Rarity: Normal
+Polished Targe
+--------
+Block chance: 25%
+Armour: 71
+Evasion Rating: 64
+--------
+Requires: Level 54, 41 Str, 41 Dex
+--------
+Item Level: 54
+--------
+Grants Skill: Raise Shield

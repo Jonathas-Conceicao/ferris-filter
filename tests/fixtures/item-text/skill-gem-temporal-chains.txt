@@ -1,0 +1,22 @@
+Item Class: Skill Gems
+Rarity: Gem
+Temporal Chains
+--------
+Spell, AoE, Duration, Curse, Repeatable
+Level: 18
+Cost: 160 Mana
+Cast Time: 0.70s
+--------
+Requires: Level 78, 137 (unmet) Int
+--------
+Sockets: G G
+--------
+Curse all enemies in an area, Slowing them and making other effects on them expire more slowly.
+--------
+Curse applies after 1.5 seconds delay
+Curse radius is 2.9 metres
+Curse Slows targets by 57%
+Curse duration is 7.2 seconds
+Curse makes other effects on targets expire 25% slower
+--------
+Skills can be managed in the Skills Panel.

@@ -83,8 +83,8 @@ pub fn written_message(written: &Path) -> String {
 pub const REASON_GAME_NOT_RUNNING: &str = "game not running";
 /// Reason shown when no reload was sent because the user turned the setting off.
 pub const REASON_SETTING_OFF: &str = "reload setting is off";
-/// Reason shown when no reload was sent because another one is still in flight.
-pub const REASON_BUSY: &str = "a reload is already in progress";
+/// Reason shown when no reload was sent because another reload or a pick is still sending keys.
+pub const REASON_BUSY: &str = "keys are already being sent to the game";
 /// Reason shown when no reload was sent because the overlay window handle is not available, so
 /// the clipboard could not be used safely.
 pub const REASON_NO_WINDOW: &str = "the overlay window is not ready";

@@ -242,7 +242,13 @@ impl Document {
                 *last = Line::new(last.text().to_string(), eol);
             }
         }
-        if new.last().is_some_and(|l| !is_blank(l)) {
+        // A trailing separator is pushed below when a block follows; a non-comment line above
+        // (e.g. `Import`) then needs no leading one, which keeps the insert reversible.
+        let trailing = self.lines.get(ins).is_some_and(|l| !is_blank(l));
+        if new
+            .last()
+            .is_some_and(|l| !is_blank(l) && !(trailing && !l.text().trim_start().starts_with('#')))
+        {
             new.push(Line::new(String::new(), eol));
         }
         for t in &lines {
@@ -663,6 +669,18 @@ Show
 Show
 "
         );
+    }
+
+    /// A non-comment line directly above the first block gets no separator above the new rule
+    /// (only the one below), so a Delete of the new rule gives the original bytes back.
+    #[test]
+    fn insert_top_below_import_adds_no_leading_blank() {
+        let src = "Import \"x.filter\"\nShow\n";
+        let mut d = p(src);
+        let id = d.insert_rule_at_top(v(&["Show # N"])).unwrap();
+        assert_eq!(s(&d), "Import \"x.filter\"\nShow # N\n\nShow\n");
+        d.remove_block(id).unwrap();
+        assert_eq!(s(&d), src);
     }
 
     #[test]

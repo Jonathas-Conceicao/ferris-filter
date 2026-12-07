@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Tablet",
+  "rarity": "Rare",
+  "name": "Dread Omen",
+  "base_line": "Delirium Precursor Tablet",
+  "base_type": "Delirium Precursor Tablet",
+  "base_recovery": "second-line",
+  "item_level": 84,
+  "quality": null,
+  "rune_sockets": null,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": true,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

@@ -1,0 +1,10 @@
+Item Class: Skill Gems
+Rarity: Gem
+Fireball
+--------
+Level: 5
+Cost: 14 Mana
+--------
+Requires: Level 10, 18 Int
+--------
+Launches a ball of fire.

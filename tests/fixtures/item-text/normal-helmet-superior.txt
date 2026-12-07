@@ -1,0 +1,11 @@
+Item Class: Helmets
+Rarity: Normal
+Superior Divine Crown
+--------
+Quality: +9% (augmented)
+Armour: 172 (augmented)
+Energy Shield: 59 (augmented)
+--------
+Requires: Level 75, 67 Str, 67 Int
+--------
+Item Level: 81

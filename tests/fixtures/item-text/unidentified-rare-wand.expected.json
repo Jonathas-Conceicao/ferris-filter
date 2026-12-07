@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Wands",
+  "rarity": "Rare",
+  "name": "Volatile Wand",
+  "base_line": "Volatile Wand",
+  "base_type": "Volatile Wand",
+  "base_recovery": "unidentified-base",
+  "item_level": 69,
+  "quality": null,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": true,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

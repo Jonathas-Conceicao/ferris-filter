@@ -54,12 +54,55 @@ macro_rules! tex {
     };
 }
 
+/// A tooltip header plate: `poe2/tooltip/header_<frame>_{left,middle,right}.png`.
+macro_rules! header {
+    ($ctx:expr, $three:expr, $frame:literal) => {
+        $three(
+            header!(@piece $ctx, $frame, "left"),
+            header!(@piece $ctx, $frame, "middle"),
+            header!(@piece $ctx, $frame, "right"),
+        )
+    };
+    (@piece $ctx:expr, $frame:literal, $piece:literal) => {
+        load(
+            $ctx,
+            concat!("poe2/tooltip/header_", $frame, "_", $piece, ".png"),
+            include_bytes!(concat!(
+                "../../assets/poe2/tooltip/header_",
+                $frame,
+                "_",
+                $piece,
+                ".png"
+            )),
+        )
+    };
+}
+
 /// Left cap, stretched middle, right cap.
 #[derive(Clone)]
 pub struct ThreeSlice {
     pub left: TextureHandle,
     pub middle: TextureHandle,
     pub right: TextureHandle,
+}
+
+/// The game's item tooltip art (`assets/poe2/tooltip/`): one header plate and one separator per
+/// frame type of `itemframetype.datc64`. The 4K pieces, drawn at half size.
+#[derive(Clone)]
+pub struct TooltipArt {
+    pub white: ThreeSlice,
+    pub magic: ThreeSlice,
+    /// Two lines (name, base).
+    pub rare: ThreeSlice,
+    /// One line (an unidentified rare: base only).
+    pub rare_single: ThreeSlice,
+    pub unique: ThreeSlice,
+    pub unique_single: ThreeSlice,
+    pub gem: ThreeSlice,
+    pub currency: ThreeSlice,
+    pub quest: ThreeSlice,
+    /// Separators: White, Magic, Rare, Unique, Gem, Currency, Quest.
+    pub separators: [TextureHandle; 7],
 }
 
 /// The skin's textures. Cheap to clone (handles are reference counted).
@@ -133,6 +176,8 @@ pub struct Skin {
     /// The author-drawn reorder handle (`assets/custom/icon_reoder_{normal,hover,pressed}.png`):
     /// 92x92 with the plate in the top-left 84x84. Index 0 normal, 1 hover, 2 pressed.
     pub drag_handle: [TextureHandle; 3],
+    /// The item tooltip headers and separators (the item picker).
+    pub tooltip: TooltipArt,
 }
 
 impl Skin {
@@ -240,6 +285,26 @@ impl Skin {
                 tex!(ctx, "custom/icon_reoder_hover.png"),
                 tex!(ctx, "custom/icon_reoder_pressed.png"),
             ],
+            tooltip: TooltipArt {
+                white: header!(ctx, three, "white"),
+                magic: header!(ctx, three, "magic"),
+                rare: header!(ctx, three, "rare"),
+                rare_single: header!(ctx, three, "raresingleline"),
+                unique: header!(ctx, three, "unique"),
+                unique_single: header!(ctx, three, "uniquesingleline"),
+                gem: header!(ctx, three, "gem"),
+                currency: header!(ctx, three, "currency"),
+                quest: header!(ctx, three, "quest"),
+                separators: [
+                    tex!(ctx, "poe2/tooltip/separator_white.png"),
+                    tex!(ctx, "poe2/tooltip/separator_magic.png"),
+                    tex!(ctx, "poe2/tooltip/separator_rare.png"),
+                    tex!(ctx, "poe2/tooltip/separator_unique.png"),
+                    tex!(ctx, "poe2/tooltip/separator_gem.png"),
+                    tex!(ctx, "poe2/tooltip/separator_currency.png"),
+                    tex!(ctx, "poe2/tooltip/separator_quest.png"),
+                ],
+            },
         }
     }
 }
@@ -273,6 +338,28 @@ mod tests {
         }
         for t in &skin.search {
             assert_eq!(t.size(), [48, 49]);
+        }
+        let tt = &skin.tooltip;
+        for two in [&tt.rare, &tt.unique] {
+            assert_eq!(two.left.size(), [104, 119]);
+            assert_eq!(two.middle.size(), [112, 119]);
+            assert_eq!(two.right.size(), [104, 119]);
+        }
+        for one in [
+            &tt.white,
+            &tt.magic,
+            &tt.rare_single,
+            &tt.unique_single,
+            &tt.gem,
+            &tt.currency,
+            &tt.quest,
+        ] {
+            assert_eq!(one.left.size(), [71, 74]);
+            assert_eq!(one.middle.size(), [79, 74]);
+            assert_eq!(one.right.size(), [71, 74]);
+        }
+        for sep in &tt.separators {
+            assert_eq!(sep.size(), [468, 12]);
         }
     }
 

@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Crossbows",
+  "rarity": "Rare",
+  "name": "Wrath Volley",
+  "base_line": "Siege Crossbow",
+  "base_type": "Siege Crossbow",
+  "base_recovery": "second-line",
+  "item_level": 82,
+  "quality": 29,
+  "rune_sockets": 2,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

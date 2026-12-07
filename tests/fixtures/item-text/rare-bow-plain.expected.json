@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: plain Ctrl+C reconstruction of rare-bow (advanced lines and roll ranges stripped by script)",
+  "flavour": "plain",
+  "item_class": "Bows",
+  "rarity": "Rare",
+  "name": "Raven Thirst",
+  "base_line": "Rider Bow",
+  "base_type": "Rider Bow",
+  "base_recovery": "second-line",
+  "item_level": 80,
+  "quality": null,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

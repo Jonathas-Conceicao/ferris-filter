@@ -1,0 +1,24 @@
+Item Class: Body Armours
+Rarity: Rare
+Corpse Shell
+Soldier Cuirass
+--------
+Quality: +20% (augmented)
+Armour: 1846 (augmented)
+--------
+Requires: Level 65, 121 Str
+--------
+Sockets: S S S
+--------
+Item Level: 80
+--------
+36% increased Armour (rune)
+--------
+{ Prefix Modifier "Fortified" (Tier: 2) — Defences }
+91(80-91)% increased Armour
+{ Prefix Modifier "Virile" (Tier: 3) — Life }
++149(140-169) to maximum Life
+{ Suffix Modifier "of the Volcano" (Tier: 4) — Elemental, Fire, Resistance }
++34(31-35)% to Fire Resistance
+{ Suffix Modifier "of the Bear" (Tier: 5) — Attribute }
++24(21-24) to Strength

@@ -1,0 +1,23 @@
+Item Class: Charms
+Rarity: Magic
+Restoring Silver Charm of Plenty
+--------
+Quality: +14% (augmented)
+Lasts 3.15 (augmented) Seconds
+Consumes 20 of 55 (augmented) Charges on use
+Currently has 20 Charges
+Your speed is unaffected by Slows
+--------
+Requires: Level 41
+--------
+Item Level: 80
+--------
+{ Implicit Modifier }
+Used when you are affected by a Slow — Unscalable Value
+--------
+{ Prefix Modifier "Restoring" (Tier: 4) — Charm, Mana }
+Recover 62(55-70) Mana when Used
+{ Suffix Modifier "of Plenty" (Tier: 4) }
+38(35-42)% increased Charges
+--------
+Used automatically when its condition is met. Holds charges only while in your belt; refill at Wells or by slaying monsters.

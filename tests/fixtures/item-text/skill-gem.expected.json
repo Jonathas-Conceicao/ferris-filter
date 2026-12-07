@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: invented; class string unverified",
+  "flavour": "unknown",
+  "item_class": "Skill Gems",
+  "rarity": "Gem",
+  "name": "Fireball",
+  "base_line": null,
+  "base_type": "Fireball",
+  "base_recovery": "gem-name",
+  "item_level": null,
+  "quality": null,
+  "rune_sockets": null,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": 5,
+  "defences": null,
+  "refused": null
+}

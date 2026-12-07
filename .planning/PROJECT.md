@@ -2,7 +2,7 @@
 
 ## What This Is
 
-FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a human-editable configuration into a working `.filter` and fetches live item prices from poe.ninja so highlight tiers are driven by real economy values. Its overlay, `ff`, is drawn in Path of Exile 2's own UI style beside the running game and edits any working PoE2 filter in place — its own output or a FilterBlade / NeverSink / hand-written one — losslessly, with named styles, tier cutoffs and a regenerable economy section configurable from the overlay. Since v0.7 it is a public release: a per-user Windows installer and a portable zip published by a tag-triggered GitHub workflow, with an economy visibility (strictness) preset, a league picker and fallback prices for players other than the author.
+FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a human-editable configuration into a working `.filter` and fetches live item prices from poe.ninja so highlight tiers are driven by real economy values. Its overlay, `ff`, is drawn in Path of Exile 2's own UI style beside the running game and edits any working PoE2 filter in place — its own output or a FilterBlade / NeverSink / hand-written one — losslessly, with named styles, tier cutoffs and a regenerable economy section configurable from the overlay. Since v0.7 it is a public release: a per-user Windows installer and a portable zip published by a tag-triggered GitHub workflow, with an economy visibility (strictness) preset, a league picker and fallback prices for players other than the author. Since v0.8.0 an item picker turns the item under the cursor into a rule: a hotkey copies the hovered item from the game, and a window drawn like the game's item tooltip lets the user loosen each property before Confirm writes the rule and reloads the filter in game.
 
 ## Core Value
 
@@ -11,8 +11,30 @@ FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a
 ## Next Milestone
 
 Not defined yet; run `/gsd-new-milestone`. Candidates: the Deferred list below and the ROADMAP
-backlog (999.15 sound preview, 999.16 move rules far at once, 999.21 / 999.22 crash and run logs,
-999.28 economy item review, 999.18 NVIDIA overlay).
+backlog (999.29 desecrated items in the picker, 999.15 sound preview, 999.16 move rules far at
+once, 999.21 / 999.22 crash and run logs, 999.28 economy item review, 999.18 NVIDIA overlay).
+
+<details>
+<summary>✅ v0.8.0 Item Picker — SHIPPED 2026-12-07</summary>
+
+**Goal:** Turn the item under the cursor into a filter rule: a hotkey copies the item from the
+game, a picker shows its icon and filterable properties, each loosened from strict, and one
+Confirm writes the rule and reloads the filter in game.
+
+Delivered: an English item-text parser and data-driven picker lines (`src/picker/entries.rs`)
+building a pending `Picked: <base>` rule; the pick hotkey (`Ctrl+Shift+F`, one safe Ctrl+C, its
+own keybind row on CONFIG); the `ff-art items` icon pack (2,670 game icons, one 10.8 MB WebP pack
+beside `ff.exe`, index built into the exe, fallback tile); the picker window drawn like the game's
+item tooltip (click / right-click cycling, style picker, Confirm = Apply + in-game reload, Cancel
+restores the document byte for byte); Ctrl+V in the overlay for item text copied elsewhere; tray
+start with a start-up toast when the game runs; version 0.8.0.
+
+**Audit:** `passed` — 30/30 requirements, 6/6 phases, 7/7 integration, 5/5 flows; three minor
+tech-debt notes. Archives: [v0.8.0-ROADMAP.md](milestones/v0.8.0-ROADMAP.md) ·
+[v0.8.0-REQUIREMENTS.md](milestones/v0.8.0-REQUIREMENTS.md) ·
+[v0.8.0-MILESTONE-AUDIT.md](milestones/v0.8.0-MILESTONE-AUDIT.md)
+
+</details>
 
 <details>
 <summary>✅ v0.7.2 Small UI Improvements — SHIPPED 2026-10-24</summary>
@@ -119,7 +141,18 @@ See Current State below and [v0.4-ROADMAP.md](milestones/v0.4-ROADMAP.md).
 
 ## Current State
 
-**Shipped:** v0.7.2 Small UI Improvements (2026-10-24). Style colours carry alpha (3-value
+**Shipped:** v0.8.0 Item Picker (2026-12-07). `ff` starts in the tray and, when the game is
+running, shows a short start-up toast naming the show / hide chord. A second hotkey, pick
+(`Ctrl+Shift+F`, changeable on CONFIG), copies the hovered item with one Ctrl+C; Ctrl+V in the
+overlay does the same for item text copied elsewhere. The English item text opens a picker window
+drawn like the game's item tooltip, with the item's icon and lines (Base, Rarity, Defences,
+Quality, Sockets, Stack size, tiers, Corrupted, Style, Name) that cycle from strict to loose; a
+pending `Picked: <base>` rule sits at the top of RULES. Confirm is the normal Apply plus the
+in-game reload; Cancel removes only the picked rule. Item icons ship as `item-icons.pack` beside
+`ff.exe` (built by `ff-art items`, index embedded in the exe). `generate` output and the seed
+fixture are unchanged. ~108,500 LOC Rust; 2,320 tests passing; package version 0.8.0.
+
+**Prior:** v0.7.2 Small UI Improvements (2026-10-24). Style colours carry alpha (3-value
 `styles.json` files still load; saved files are 4-value and unreadable by older releases). CONFIG
 gains Auto Detect, which adopts a filter's existing styling as style tags and `Custom Style N`
 styles, and an Overlay section whose keybind row sets the show / hide hotkey (applied live,
@@ -184,6 +217,11 @@ needs the Visual C++ Redistributable.
 
 **Next milestone:** not defined yet; candidates under Next Milestone above.
 
+**Open at close (v0.8.0):** no blockers. Audit `passed` with three minor notes: a Ctrl+V paste
+while the pick gate is busy is dropped silently, unused `view` parameters in `picker_view`, and
+the installer and `package.sh` list the icon files separately. Every phase's HUMAN-UAT is
+complete. The earlier UAT / verification leftovers stay in STATE.md Deferred Items.
+
 **Open at close (v0.7.2):** no blockers. Accepted debt from the audit: economy name formatting
 edge cases (`-0`, cutoffs below 0.005, mixed-unit tier files), Phase 46 review Info items, hotkey
 capture limits (numpad digits, AltGr, chords Windows refuses), UI review follow-ups (search hint
@@ -241,11 +279,24 @@ updates install run still waits for a release newer than the running one.
 - [x] **Game-art widgets** — Social-panel section headers, magnifier and clear X in search fields, art painted by its visible box. *(Validated in Phase 48 — ART, v0.7.2)*
 - [x] **Drag-and-drop reorder** of rules and custom styles, replacing the arrows (section headers keep theirs). *(Validated in Phase 49 — DND, v0.7.2)*
 
+- [x] **Item sample corpus and picker window spike** — committed clipboard samples with oracles; a separate always-on-top picker window proven over the game. *(Validated in Phase 51 — SPIKE, v0.8.0)*
+- [x] **Item text parser and picker lines** — English item text parsed to class, rarity, base and properties; one entry table builds the lines and the pending `Picked: <base>` rule. *(Validated in Phase 52 — PARSE, CHIP, v0.8.0)*
+- [x] **Pick hotkey** — `Ctrl+Shift+F` sends one safe Ctrl+C to the game, refused when unsafe; its own keybind row, saved as `pick_hotkey`; a successful pick leaves the item text on the clipboard. *(Validated in Phase 53 — PICK, v0.8.0)*
+- [x] **Item icon pack** — `ff-art items` builds the pack, shipped beside `ff.exe` with the GGG notice, loaded lazily with a fallback tile. *(Validated in Phase 54 — ICON, v0.8.0)*
+- [x] **Picker window** — drawn like the game's item tooltip; Confirm = Apply + in-game reload, Cancel byte-exact; Ctrl+V paste; tray start with a start-up toast. *(Validated in Phase 55 — PWIN, v0.8.0)*
+
 ### Active
 
 None until the next milestone defines them.
 
 ### Deferred (next-milestone candidates)
+
+- [ ] **v0.8.0 audit notes:** a status message for a Ctrl+V paste while the pick gate is busy;
+  the unused `view` parameters in `picker_view`; one list of the icon files for the installer and
+  `package.sh`.
+- [ ] **Picker follow-ups:** mod-based lines for identified items, an Identified line, gem level,
+  remembering line stages between picks, non-English clients, registering the pick chord only
+  while the game is in front, item icons in the RULES rows, desecrated items (999.29).
 
 - [ ] **v0.7.2 audit debt:** economy name formatting edge cases; hotkey capture on non-US
   punctuation, numpad and AltGr; the drag shadow's solid ground; the RULES search hint truncation.
@@ -282,6 +333,12 @@ None until the next milestone defines them.
 - A throttle bypass button — the overlay's once-an-hour limit has no override in the UI
 - Disabling the show / hide hotkey — a chord is always bound
 - The `moved across Continue` flag — removed in v0.7.2; order is up to the user
+- An AreaLevel line in the picker — not part of the item; added in the rule editor
+- Price lookup or trade search from the picker — that is what price-check tools do
+- Ctrl+Alt+C advanced copy — the plain copy holds every property the picker uses
+- A Mirrored line in the picker — rarely useful for filtering
+- Extracting item icons at run time from the user's install — `ff-art` is a nightly dev tool; the
+  pack ships with releases
 
 ## Context
 
@@ -344,7 +401,7 @@ None until the next milestone defines them.
 | Strictness as a derived view of the S-F visibility (Custom when it matches no level) | No new stored state; hand edits stay the truth | ✓ Good (v0.7) |
 | Price-source switch saved at once, unapplied until Apply, not undone by Revert | Same as the league pick; the author kept it at UAT | ✓ Good (v0.7) |
 | Release workflow drafts, then auto-publishes once every asset is uploaded; tag must equal `v` + Cargo version | No half-published releases; no manual step | ✓ Good (v0.7, rc dry run) |
-| Inno Setup per-user installer, `ff.exe` + `LICENSE.txt` only, fixed AppId | No admin prompt; the CLIs are dev tools | ✓ Good (v0.7) |
+| Inno Setup per-user installer, `ff.exe` + `LICENSE.txt` only, fixed AppId | No admin prompt; the CLIs are dev tools | ✓ Good (v0.7; v0.8.0 adds the item icon files) |
 | CHANGELOG starts at 0.7.0, the first public release; README/CHANGELOG wrap at 70 chars | Earlier sections described a pre-public tool; they stay in git history | ✓ Good (v0.7) |
 | Colours read as 3 or 4 values, always written with 4; no migration flag | Old `styles.json` files load untouched; emitted lines unchanged at alpha 255, fixtures byte-identical | ✓ Good (v0.7.2; a 0.7.2 file is unreadable by older releases, noted in the CHANGELOG) |
 | A bare 3-token colour line means the game's alpha for its keyword (240 background, 255 otherwise) | Decoder, Custom editor and Auto Detect agree with what the game draws (author, Round 1) | ✓ Good (v0.7.2) |
@@ -356,6 +413,14 @@ None until the next milestone defines them.
 | Game art painted by its visible box (`paint_visible` / `box_uv`); keybind interior keyed out at extract time | No re-extraction of legacy PNGs; egui cannot remove a white interior at draw time | ✓ Good (v0.7.2) |
 | Drag reorder replaces the arrows on rules and custom styles; arrow model deleted; no Continue flag | Moving far was painful with arrows (999.16 in part); the flag carried no real value (author, Round 2) | ✓ Good (v0.7.2) |
 | Parallel worktree phases for independent work (45-48), merged into the milestone branch | Independent phases finish in one sitting; the main checkout stays on the milestone branch for the author | ✓ Good (v0.7.2; merges needed hand fixes) |
+| The picker is its own borderless always-on-top window, drawn like the game's item tooltip | The spike proved a second window over the game; the author asked for the tooltip look at UAT (55-07) instead of chips | ✓ Good (v0.8.0) |
+| Picker lines come from one data table (`src/picker/entries.rs`) | The author adds or removes lines after trying it; the Item level line was dropped that way | ✓ Good (v0.8.0) |
+| A successful pick leaves the item text on the clipboard; only a failed copy restores | Author decision at UAT: the copied item is useful to paste elsewhere | ✓ Good (v0.8.0) |
+| The item parser reads English item text only | Other clients' labels differ; refusing is safer than guessing | — Pending (v0.8.0, non-English clients deferred) |
+| Item icons ship as a data file beside `ff.exe`; the JSON index is built into the exe | A 10.8 MB pack stays out of the exe and loads lazily; only two files ship besides `ff.exe` | ✓ Good (v0.8.0) |
+| `ff` starts in the tray, with a start-up toast when the game runs | A launch should not cover the game; the toast says how to open it (author request) | ✓ Good (v0.8.0) |
+| Escape hides the picker and keeps the pick; only Cancel removes it | An accidental Escape never loses a pick (author, UAT) | ✓ Good (v0.8.0) |
+| Test samples are the project's own captures, not another tool's | No third-party notice to carry; the Exiled Exchange 2 credit was dropped | ✓ Good (v0.8.0) |
 
 ## Git Workflow
 
@@ -426,4 +491,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-10-24 after the v0.7.2 milestone*
+*Last updated: 2026-12-07 after the v0.8.0 milestone*

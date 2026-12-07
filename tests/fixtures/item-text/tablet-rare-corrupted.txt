@@ -1,0 +1,21 @@
+Item Class: Tablet
+Rarity: Rare
+Dread Omen
+Delirium Precursor Tablet
+--------
+Item Level: 84
+--------
+{ Implicit Modifier }
+Adds a Mirror of Delirium to a Map
+11 uses remaining
+--------
+{ Prefix Modifier "Crowded" }
+9(4-10)% increased Pack Size in Map
+{ Prefix Modifier "Gilded" }
+Map has 41(25-70)% increased Rare Monsters
+{ Suffix Modifier "of Lingering" (Tier: 2) }
+Delirium Fog in Map dissipates 18(10-30)% slower
+--------
+Place in a personal Map Device to add its modifiers to a Map.
+--------
+Corrupted

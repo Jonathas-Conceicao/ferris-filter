@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: invented from the shape of the verified charm sample",
+  "flavour": "unknown",
+  "item_class": "Life Flasks",
+  "rarity": "Magic",
+  "name": "Stalwart Greater Life Flask of the Cheetah",
+  "base_line": null,
+  "base_type": "Greater Life Flask",
+  "base_recovery": "magic-name",
+  "item_level": 40,
+  "quality": 5,
+  "rune_sockets": null,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

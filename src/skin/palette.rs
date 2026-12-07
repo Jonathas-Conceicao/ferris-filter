@@ -55,6 +55,14 @@ pub const RECESS: Color32 = Color32::from_rgb(0x09, 0x09, 0x09);
 /// Slide-switch knob and edge, and the list-chip outline.
 pub const CONTROL_GLYPH: Color32 = Color32::from_rgb(0xC4, 0xC4, 0xA8);
 
+/// Native item-name colours, used only for the picker header's item name.
+pub const RARITY_NORMAL: Color32 = Color32::from_rgb(200, 200, 200);
+pub const RARITY_MAGIC: Color32 = Color32::from_rgb(136, 136, 255);
+pub const RARITY_RARE: Color32 = Color32::from_rgb(255, 255, 119);
+pub const RARITY_UNIQUE: Color32 = Color32::from_rgb(175, 96, 37);
+pub const RARITY_CURRENCY: Color32 = Color32::from_rgb(170, 158, 130);
+pub const RARITY_GEM: Color32 = Color32::from_rgb(27, 162, 155);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,5 +80,15 @@ mod tests {
     fn recess_and_control_glyph_keep_their_values() {
         assert_eq!(RECESS, Color32::from_rgb(0x09, 0x09, 0x09));
         assert_eq!(CONTROL_GLYPH, Color32::from_rgb(0xC4, 0xC4, 0xA8));
+    }
+
+    #[test]
+    fn rarity_colours_keep_their_values() {
+        assert_eq!(RARITY_NORMAL, Color32::from_rgb(200, 200, 200));
+        assert_eq!(RARITY_MAGIC, Color32::from_rgb(136, 136, 255));
+        assert_eq!(RARITY_RARE, Color32::from_rgb(255, 255, 119));
+        assert_eq!(RARITY_UNIQUE, Color32::from_rgb(175, 96, 37));
+        assert_eq!(RARITY_CURRENCY, Color32::from_rgb(170, 158, 130));
+        assert_eq!(RARITY_GEM, Color32::from_rgb(27, 162, 155));
     }
 }

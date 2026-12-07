@@ -151,9 +151,64 @@ pub fn game_dir_is_pinned() -> bool {
     std::env::var_os(GAME_DIR_ENV).is_some_and(|v| !v.is_empty())
 }
 
+/// Environment variable that pins the item icon pack folder (never falls through when set).
+pub const ITEM_ICONS_ENV: &str = "FF_ITEM_ICONS";
+
+/// The folder holding the running executable. This is install content, not user data, so tests
+/// may ask for it.
+pub fn exe_dir() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+}
+
+/// Pure core of [`item_icon_dirs`]: a non-empty `env` is the only candidate; otherwise the folder
+/// beside the exe, then the repo folder (debug builds only pass one).
+pub fn item_icon_dirs_from(
+    env: Option<&OsStr>,
+    exe: Option<PathBuf>,
+    repo: Option<PathBuf>,
+) -> Vec<PathBuf> {
+    if let Some(value) = env.filter(|v| !v.is_empty()) {
+        return vec![PathBuf::from(value)];
+    }
+    exe.into_iter().chain(repo).collect()
+}
+
+/// Candidate folders for the item icon pack, best first.
+pub fn item_icon_dirs() -> Vec<PathBuf> {
+    #[cfg(debug_assertions)]
+    let repo = Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/poe2/items"));
+    #[cfg(not(debug_assertions))]
+    let repo = None;
+    item_icon_dirs_from(std::env::var_os(ITEM_ICONS_ENV).as_deref(), exe_dir(), repo)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icon_dirs_env_never_falls_through() {
+        let got = item_icon_dirs_from(
+            Some(OsStr::new("X")),
+            Some(PathBuf::from("E")),
+            Some(PathBuf::from("R")),
+        );
+        assert_eq!(got, vec![PathBuf::from("X")]);
+    }
+
+    #[test]
+    fn icon_dirs_empty_env_is_unset() {
+        let got = item_icon_dirs_from(Some(OsStr::new("")), Some(PathBuf::from("E")), None);
+        assert_eq!(got, vec![PathBuf::from("E")]);
+    }
+
+    #[test]
+    fn icon_dirs_exe_then_repo() {
+        let got = item_icon_dirs_from(None, Some(PathBuf::from("E")), Some(PathBuf::from("R")));
+        assert_eq!(got, vec![PathBuf::from("E"), PathBuf::from("R")]);
+    }
 
     #[test]
     fn game_env_wins_verbatim_even_when_missing() {

@@ -14,6 +14,11 @@ pub const REGULAR: &str = "fontin";
 /// Size of summary text and small captions in the overlay (rule summaries, button captions).
 pub const SUMMARY_SIZE: f32 = 15.0;
 
+/// The embedded Fontin SmallCaps file (also rasterized without egui by the start-up toast).
+pub const SMALL_CAPS_TTF: &[u8] = include_bytes!("../../assets/poe2/fonts/Fontin-SmallCaps.ttf");
+/// The embedded Fontin Regular file.
+pub const REGULAR_TTF: &[u8] = include_bytes!("../../assets/poe2/fonts/Fontin-Regular.ttf");
+
 /// A Fontin SmallCaps font of `size` points.
 pub fn small_caps(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(SMALL_CAPS.into()))
@@ -29,16 +34,7 @@ pub fn regular(size: f32) -> FontId {
 /// Fontin faces lack (arrows, `✕`) still render instead of tofu.
 pub fn install(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-    let data = [
-        (
-            SMALL_CAPS,
-            &include_bytes!("../../assets/poe2/fonts/Fontin-SmallCaps.ttf")[..],
-        ),
-        (
-            REGULAR,
-            &include_bytes!("../../assets/poe2/fonts/Fontin-Regular.ttf")[..],
-        ),
-    ];
+    let data = [(SMALL_CAPS, SMALL_CAPS_TTF), (REGULAR, REGULAR_TTF)];
     let default_chain = fonts
         .families
         .get(&FontFamily::Proportional)

@@ -1,0 +1,7 @@
+Item Class: Uncut Spirit Gems
+Rarity: Currency
+Uncut Spirit Gem (Level 16)
+--------
+Engraves a new Persistent Buff Skill Gem, or raises an existing one to Level 16
+--------
+Right click to engrave a Persistent Buff Skill Gem.

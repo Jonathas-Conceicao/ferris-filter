@@ -1,0 +1,7 @@
+Item Class: Relics
+Rarity: Magic
+Ancient Relic
+--------
+Item Level: 65
+--------
++10% to Fire Resistance

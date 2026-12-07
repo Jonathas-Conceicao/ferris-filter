@@ -46,13 +46,14 @@ use super::classes::ClassCatalog;
 use super::config_state::{self, ConfigState, RevertScope};
 use super::config_view::{self, ConfigAction, ConfigUi, ConfigViewCtx};
 use super::economy;
-use super::hotkey::HotkeyRuntime;
+use super::hotkey::{HotkeyRuntime, Slot};
 use super::instance;
 use super::leagues::ListState;
 use super::rule_list::{self, ListUi};
 use super::rules::{self, EconomyView, RowAction, WorkingFilter};
 use super::shell::{self, ConfigBarInputs, Popup, PopupData, ShellTab, StatusInputs, StatusLine};
 use super::style_detect;
+use super::toast;
 use super::tray::{self, OverlayCommand, TrayHandles};
 use super::update_job::{InstallClick, UpdateJob, UpdateState};
 use super::visibility::{self, Visibility};
@@ -63,7 +64,22 @@ use crate::skin::palette as pal;
 use crate::skin::widgets as w;
 use egui::{Align, Layout, Rect, UiBuilder, pos2, vec2};
 
+mod picker_glue;
+mod picker_host;
 mod throttle_glue;
+
+/// A slot's pending-chord setter and clearer on `ConfigState`.
+type ChordSetters = (
+    fn(&mut ConfigState, Chord, Option<Chord>),
+    fn(&mut ConfigState),
+);
+
+/// The slot of a hotkey event that counts: only a press of a registered chord.
+fn pressed_slot(state: global_hotkey::HotKeyState, slot: Option<Slot>) -> Option<Slot> {
+    (state == global_hotkey::HotKeyState::Pressed)
+        .then_some(slot)
+        .flatten()
+}
 
 /// The eframe application state for the overlay window.
 pub struct OverlayApp {
@@ -105,6 +121,8 @@ pub struct OverlayApp {
     /// it is, every key event is drained at the top of the frame for it (no widget, popup or
     /// shortcut sees one) and the live hotkey's own press is taken as that chord, not a toggle.
     capture: Option<super::chord::CaptureState>,
+    /// Which Overlay row the capture is for (meaningful while `capture` is `Some`).
+    capture_slot: Slot,
     /// The window was focused on the last frame that reported focus: only a focused -> unfocused
     /// transition ends a capture (a window that starts unfocused, as screenshot mode does, never).
     capture_was_focused: bool,
@@ -129,7 +147,8 @@ pub struct OverlayApp {
     /// The RULES Revert was clicked: the "Discard rule changes?" popup asks first.
     revert_rules_armed: bool,
 
-    /// Apply & quit succeeded; the shutdown runs once the in-game reload worker has finished.
+    /// Apply & quit succeeded, or Quit without applying was chosen while keys were still being
+    /// sent; the shutdown runs once the in-game reload or pick worker has finished.
     quit_after_apply: bool,
 
     /// A quit request found nothing unapplied but came while an in-game reload was still being
@@ -202,6 +221,8 @@ pub struct OverlayApp {
     /// The one-shot `/reloaditemfilter` worker. At most one in flight: one Apply click, one
     /// command.
     reload: chat::ReloadSend,
+    /// The pick hotkey's worker and pending notice.
+    pick: picker_glue::PickState,
     /// The Apply whose reload result has not landed yet.
     reload_pending: Option<PendingReload>,
 
@@ -214,6 +235,26 @@ pub struct OverlayApp {
 
     /// The search box contents.
     query: String,
+
+    /// The item icon pack, built once (no I/O until first use). The picker header draws with it
+    /// and the picker's base dictionary reads it.
+    icons: std::sync::Arc<crate::item_icons::ItemIcons>,
+    /// Uploaded icon textures for the picker header, kept across frames.
+    icon_cache: crate::skin::item_icon::IconCache,
+    /// The picker's window state (viewport handle, shown flag, view state).
+    picker_host: picker_host::PickerHost,
+
+    /// Start in the tray (55-08): set by [`OverlayApp::new`] until the root, which eframe always
+    /// shows after its first painted frame (off-screen, see `overlay::native_options`), has been
+    /// concealed, or until something revealed it first.
+    start_hidden: bool,
+
+    /// The "FerrisFilter is running" toast while it is up (see `super::toast`).
+    toast: Option<win::Toast>,
+
+    /// The game watch: the last "is the game running" observation, and when it was made.
+    game_running: Option<bool>,
+    game_watch_at: Option<std::time::Instant>,
 
     /// The latest row-operation status (refusals, revert, hidden add).
     list_status: Option<String>,
@@ -315,6 +356,8 @@ struct ShotState {
     args: super::screenshot::ShotArgs,
     frames: u32,
     requested: bool,
+    /// The `--icon-gallery` panel, drawn instead of the tab body.
+    gallery: Option<super::icon_gallery::IconGallery>,
 }
 
 /// Seconds between `styles.json` modification-time polls while the window runs.
@@ -526,6 +569,11 @@ struct AllResult {
     changed: Vec<DiskFile>,
     /// The show / hide hotkey this Apply saved and made live, if it carried a chord edit.
     hotkey_saved: Option<Chord>,
+    /// The pick item chord this Apply saved and made live, if it carried a chord edit.
+    pick_saved: Option<Chord>,
+    /// The usable chord keys of the `ff-settings.json` this Apply wrote (`None` = not written),
+    /// including a key written only to keep the two saved chords apart.
+    saved_pair: Option<(Option<Chord>, Option<Chord>)>,
     /// The filter's bytes changed and were written (identical bytes are not rewritten).
     filter_written: bool,
 }
@@ -539,15 +587,17 @@ impl AllResult {
             tiers_written: false,
             changed: Vec::new(),
             hotkey_saved: None,
+            pick_saved: None,
+            saved_pair: None,
             filter_written: false,
         }
     }
 
-    /// The Apply saved a hotkey edit and nothing the filter depends on changed: no filter bytes,
+    /// The Apply saved a chord edit (either) and nothing the filter depends on changed: no filter bytes,
     /// no `styles.json`, no `tiers.json`. Such an Apply skips the in-game reload,
     /// since the game would reload the very same filter.
     fn hotkey_only(&self) -> bool {
-        self.hotkey_saved.is_some()
+        (self.hotkey_saved.is_some() || self.pick_saved.is_some())
             && !self.filter_written
             && !self.styles_written
             && !self.tiers_written
@@ -653,7 +703,7 @@ fn bar_reload_target(tab: ShellTab, changed: &[DiskFile]) -> BarReload {
 /// disk since they were loaded are written over (OVERWRITE after a changed-on-disk refusal); the
 /// baselines move only on success, so a failed overwrite leaves the refusal in place.
 ///
-/// A pending show / hide hotkey is registered after every validation and before any write, while
+/// Pending show / hide and pick item chords are registered together after every validation and before any write, while
 /// the old chord stays registered: a chord another app owns refuses the whole Apply (nothing
 /// written, the old binding kept). The old chord is given up only once every write succeeded; a
 /// failed write gives the new one back.
@@ -703,16 +753,17 @@ fn apply_everything(
         None => None,
     };
 
-    let prepared = match apply_all::prepare(root, config.as_deref(), input, overwrite) {
+    let mut prepared = match apply_all::prepare(root, config.as_deref(), input, overwrite) {
         Ok(p) => p,
         Err(err) => return refusal(err, filter_path.as_deref()),
     };
+    prepared.keep_saved_chords_apart(hotkey.shown_of(Slot::Toggle), hotkey.shown_of(Slot::Pick));
     let used_fallback = prepared.used_fallback();
     // Validate -> register -> write: the new chord is registered beside the old one first.
     let new_hotkey = prepared.hotkey();
-    if let Some(new) = new_hotkey
-        && let Err(message) = hotkey.begin_swap(new)
-    {
+    let new_pick = prepared.pick_hotkey();
+    let swapping = new_hotkey.is_some() || new_pick.is_some();
+    if swapping && let Err(message) = hotkey.begin_swap_all(new_hotkey, new_pick) {
         return AllResult::failed(message);
     }
     let committed = match apply_all::commit(
@@ -722,21 +773,32 @@ fn apply_everything(
     ) {
         Ok(c) => c,
         Err(err) => {
-            if let Some(new) = new_hotkey {
-                hotkey.abort_swap(new);
+            let lost = if swapping {
+                hotkey.abort_swap_all()
+            } else {
+                None
+            };
+            let mut result = refusal(err, filter_path.as_deref());
+            if let (Some(note), AllOutcome::Failed(message)) = (lost, &mut result.outcome) {
+                message.push(' ');
+                message.push_str(&note);
             }
-            return refusal(err, filter_path.as_deref());
+            return result;
         }
     };
     // Every write succeeded: the old chord goes, the new one is live. Defensive: a registration
     // is never left behind without its chord saved.
-    let mut hotkey_saved = None;
-    if let Some(new) = new_hotkey {
-        if committed.hotkey_saved == Some(new) {
-            hotkey.finish_swap(new);
-            hotkey_saved = Some(new);
+    let (mut hotkey_saved, mut pick_saved) = (None, None);
+    let mut retaken = None;
+    if swapping {
+        if committed.hotkey_saved == new_hotkey && committed.pick_saved == new_pick {
+            hotkey.finish_swap_all();
+            // Show / hide moved off the chord a chordless pick row shows: register it there.
+            retaken = hotkey.retake_pick();
+            hotkey_saved = new_hotkey;
+            pick_saved = new_pick;
         } else {
-            hotkey.abort_swap(new);
+            let _ = hotkey.abort_swap_all();
         }
     }
 
@@ -783,6 +845,17 @@ fn apply_everything(
     if let Some(new) = hotkey_saved {
         extras.push_str(&format!(" Show / hide is now {}.", new.text()));
     }
+    if let Some(new) = pick_saved {
+        extras.push_str(&format!(" Pick item is now {}.", new.text()));
+    }
+    match retaken {
+        Some(Ok(chord)) => extras.push_str(&format!(" Pick item is now {}.", chord.text())),
+        Some(Err(note)) => {
+            extras.push(' ');
+            extras.push_str(&note);
+        }
+        None => {}
+    }
     let filter_written = committed.filter.as_ref().is_some_and(|f| f.written);
     AllResult {
         outcome: AllOutcome::Applied {
@@ -793,6 +866,8 @@ fn apply_everything(
         tiers_written: committed.tiers_written,
         changed: Vec::new(),
         hotkey_saved,
+        pick_saved,
+        saved_pair: committed.saved_pair,
         filter_written,
     }
 }
@@ -1353,6 +1428,10 @@ impl OverlayApp {
             game_dir,
         );
         app.pending_install = pending_install;
+        // Start in the tray: nothing shows until the hotkey, the tray, a second launch or a pick
+        // reveals the window.
+        app.visibility = Visibility::Hidden;
+        app.start_hidden = true;
         app
     }
 
@@ -1361,49 +1440,43 @@ impl OverlayApp {
     #[cfg(debug_assertions)]
     pub(crate) fn new_screenshot(skin: Skin, shot: super::screenshot::ShotArgs) -> Self {
         let root = resolve_root();
-        // `--hotkey` is saved into the temp home's ff-settings.json before start-up (the guard
-        // already proved the home lives under Temp), so the normal load path reads it: an
-        // unusable value shows the start-up fallback and its warning, as a real launch would.
-        if let (Some(raw), Ok(dir)) = (&shot.hotkey, &root) {
-            let path = settings::path(dir);
-            let existing = std::fs::read(&path).ok();
-            match settings::render_hotkey(existing.as_deref(), raw) {
-                Ok(bytes) => {
-                    if let Err(e) =
-                        std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&path, bytes))
-                    {
-                        eprintln!("ff: --hotkey: could not write {}: {e}", path.display());
-                    }
-                }
-                Err(()) => eprintln!(
-                    "ff: --hotkey: {} is not a JSON object; left as it is",
-                    path.display()
-                ),
-            }
-        }
-        // The chord a real launch would show: the saved one, else the default. Never registered.
-        let shown = root
+        // `--hotkey` / `--pick-hotkey` are saved into the temp home's ff-settings.json before
+        // start-up (the guard already proved the home lives under Temp), so the normal load path
+        // reads them: an unusable value shows the start-up fallback and its warning, as a real
+        // launch would.
+        super::screenshot::seed_chords(&root, &shot);
+        // The chords a real launch would show: the saved ones, else the defaults. Never
+        // registered.
+        let saved = root.as_ref().ok().map(|dir| settings::load(dir).0);
+        let shown = saved
             .as_ref()
-            .ok()
-            .and_then(|dir| settings::load(dir).0.saved_hotkey())
+            .and_then(|s| s.saved_hotkey())
             .unwrap_or(super::chord::DEFAULT);
+        let pick_shown = saved
+            .as_ref()
+            .and_then(|s| s.saved_pick_hotkey())
+            .unwrap_or(super::chord::PICK_DEFAULT);
         let game_dir = startup_game_dir(&root);
         let mut app = Self::build(
             TrayHandles::inert(),
-            HotkeyRuntime::inert(shown, "screenshot mode"),
+            HotkeyRuntime::inert_both(shown, pick_shown, "screenshot mode"),
             None,
             None,
             skin,
             root,
             game_dir,
         );
-        app.tab = if shot.capture_hotkey {
+        app.tab = if shot.capture_hotkey || shot.capture_pick_hotkey {
             ShellTab::Config
         } else {
             shot.tab
         };
         app.visibility = Visibility::ShownFocused;
         if shot.capture_hotkey && app.config.is_ok() {
+            app.capture = Some(super::chord::CaptureState::default());
+        }
+        if shot.capture_pick_hotkey && app.config.is_ok() {
+            app.capture_slot = Slot::Pick;
             app.capture = Some(super::chord::CaptureState::default());
         }
         if app.tab == ShellTab::Config {
@@ -1442,6 +1515,45 @@ impl OverlayApp {
             Some("add") => app.stage_add_economy(),
             Some("remove") => app.stage_remove_economy(),
             _ => {}
+        }
+        // The picker opens through the product path (`open_pick_text`) and is drawn as a panel
+        // in the root window, which is all a screenshot captures.
+        app.picker_host.panel = true;
+        if let Some(path) = &shot.pick_item {
+            match std::fs::read_to_string(path) {
+                Ok(text) => {
+                    app.open_pick_text(text);
+                    if app.pick_open() {
+                        for (target, n) in &shot.pick_stage {
+                            use super::screenshot::PickTarget;
+                            use crate::picker::state::Step;
+                            let edit = match *target {
+                                PickTarget::Entry(id) => picker_glue::PickEdit::Advance(id),
+                                PickTarget::RarityOp => picker_glue::PickEdit::RarityOp(Step::Next),
+                                PickTarget::Rarity => {
+                                    picker_glue::PickEdit::RarityValue(Step::Next)
+                                }
+                            };
+                            for _ in 0..*n {
+                                app.pick_edit(edit.clone());
+                            }
+                        }
+                        if let Some(style) = &shot.pick_style {
+                            app.pick_edit(picker_glue::PickEdit::Style(style.clone()));
+                        }
+                        if let Some(name) = &shot.pick_name {
+                            app.pick_edit(picker_glue::PickEdit::Name(name.clone()));
+                        }
+                        if let (Some(err), Some(flow)) = (&shot.pick_error, app.pick.flow.as_mut())
+                        {
+                            flow.confirm_error = Some((err.clone(), w::StatusKind::Warning));
+                        }
+                    } else if let Some((text, _)) = &app.apply_message {
+                        eprintln!("ff: --pick-item: {text}");
+                    }
+                }
+                Err(e) => eprintln!("ff: --pick-item: could not read {}: {e}", path.display()),
+            }
         }
         if let Some(n) = shot.expand {
             let id = app.working.as_ref().and_then(|w| nth_row_id(w.rows(), n));
@@ -1526,6 +1638,9 @@ impl OverlayApp {
             app.set_price_source(src == "live");
         }
         app.shot = Some(ShotState {
+            gallery: shot
+                .icon_gallery
+                .then(super::icon_gallery::IconGallery::new),
             args: shot,
             frames: 0,
             requested: false,
@@ -1610,6 +1725,43 @@ impl OverlayApp {
         }
     }
 
+    /// The game watch and the toast (55-08). About every [`toast::WATCH_INTERVAL`] it looks for
+    /// the game window with the same title and `PathOfExile*` process test the in-game reload
+    /// uses; the first sight of a running game, and every start after it was seen closed, shows
+    /// the "FerrisFilter is running" toast, but only while the overlay is hidden (never in the
+    /// screenshot mode, while quitting, or while a pick or reload is sending keys). A toast that
+    /// faded out, or one left while the overlay is shown, is dropped, which destroys its window.
+    fn watch_game(&mut self) {
+        if self.toast.as_ref().is_some_and(win::Toast::is_done)
+            || self.visibility != Visibility::Hidden
+        {
+            self.toast = None;
+        }
+        if self.is_shot() {
+            return;
+        }
+        let now = std::time::Instant::now();
+        if self
+            .game_watch_at
+            .is_some_and(|t| now.duration_since(t) < toast::WATCH_INTERVAL)
+        {
+            return;
+        }
+        self.game_watch_at = Some(now);
+        let running = win::find_game_window().is_some();
+        let show = toast::should_show(self.game_running, running);
+        self.game_running = Some(running);
+        if show
+            && self.visibility == Visibility::Hidden
+            && self.instance.is_some()
+            && !self.pick_open()
+            && !self.keys_in_flight()
+        {
+            let chord = self.hotkey.live().map(|c| c.to_string());
+            self.toast = win::show_toast(&toast::content(chord.as_deref()));
+        }
+    }
+
     fn build(
         tray: TrayHandles,
         hotkey: HotkeyRuntime,
@@ -1656,6 +1808,7 @@ impl OverlayApp {
             tray,
             hotkey,
             capture: None,
+            capture_slot: Slot::Toggle,
             capture_was_focused: false,
             instance,
             #[cfg(debug_assertions)]
@@ -1667,13 +1820,10 @@ impl OverlayApp {
             quit_after_apply: false,
             quit_after_reload: false,
             quit_next_frame: false,
-            // The window created in `overlay::launch` starts visible
-            // (`with_active(false)` only suppresses activation, not
-            // visibility) and has never been focused -- `ShownUnfocused` is
-            // the state that matches that physical reality. Starting here
-            // (rather than `Hidden`) is what makes the very first show / hide hotkey
-            // press after launch hide the window, matching the checkpoint
-            // script's step 3.
+            // A window eframe shows after its first frame and that has never been focused:
+            // `ShownUnfocused` matches that, so a first show / hide press hides it. A real
+            // launch overrides this in `new` to start in the tray (`Hidden`, 55-08); the
+            // screenshot mode keeps the window shown.
             visibility: Visibility::ShownUnfocused,
             window: None,
             root,
@@ -1690,10 +1840,18 @@ impl OverlayApp {
             pending_install: std::sync::Arc::new(std::sync::Mutex::new(None)),
             leagues: super::leagues::LeagueList::default(),
             reload: chat::ReloadSend::default(),
+            pick: Default::default(),
             reload_pending: None,
             working,
             list: ListUi::default(),
             query: String::new(),
+            icons: std::sync::Arc::new(crate::item_icons::ItemIcons::from_env()),
+            icon_cache: crate::skin::item_icon::IconCache::new(),
+            picker_host: picker_host::PickerHost::default(),
+            start_hidden: false,
+            toast: None,
+            game_running: None,
+            game_watch_at: None,
             list_status: None,
             staged_econ_inputs: None,
             econ_preview_failed: false,
@@ -2201,6 +2359,7 @@ impl OverlayApp {
             (Ok(loaded), Some(working)) => Some((loaded, working)),
             _ => None,
         };
+        let tooltip_before = self.hotkey.tooltip();
         let result = apply_everything(
             root,
             self.config.as_mut().ok(),
@@ -2209,6 +2368,13 @@ impl OverlayApp {
             overwrite,
             &mut self.hotkey,
         );
+        // Also on a refusal: a chord the rollback could not take back is no longer live.
+        if self.hotkey.tooltip() != tooltip_before {
+            self.tray.set_hotkey_state(
+                &self.hotkey.tooltip(),
+                self.hotkey.failure_line().as_deref(),
+            );
+        }
         let hotkey_only = result.hotkey_only();
         let AllResult {
             outcome,
@@ -2217,6 +2383,8 @@ impl OverlayApp {
             tiers_written,
             changed,
             hotkey_saved,
+            pick_saved,
+            saved_pair,
             filter_written: _,
         } = result;
         let applied_path = match outcome {
@@ -2236,10 +2404,22 @@ impl OverlayApp {
             // save keeps the saved chord.
             self.settings.hotkey = Some(new.text());
             self.settings.hotkey_invalid = false;
-            self.tray.set_hotkey_state(
-                &self.hotkey.tooltip(),
-                self.hotkey.failure_line().as_deref(),
-            );
+        }
+        if let Some(new) = pick_saved {
+            self.settings.pick_hotkey = Some(new.text());
+            self.settings.pick_hotkey_invalid = false;
+        }
+        // A key the Apply wrote only to keep the two chords apart is adopted too, or the next
+        // whole-file save would write the stale, colliding text back.
+        if let Some((toggle, pick)) = saved_pair {
+            if let Some(t) = toggle {
+                self.settings.hotkey = Some(t.text());
+                self.settings.hotkey_invalid = false;
+            }
+            if let Some(p) = pick {
+                self.settings.pick_hotkey = Some(p.text());
+                self.settings.pick_hotkey_invalid = false;
+            }
         }
         let prefix = apply::config_saved_prefix(styles_written, tiers_written);
         match applied_path {
@@ -2254,7 +2434,7 @@ impl OverlayApp {
                 let decision = chat::decide(
                     &ApplyOutcome::Written(path.clone()),
                     self.settings.reload_after_apply(),
-                    self.reload.is_running(),
+                    self.keys_in_flight(),
                     win::find_game_window,
                 );
                 // No cached overlay window means no clipboard owner: skip rather than fall back
@@ -2320,12 +2500,18 @@ impl OverlayApp {
         self.applied_this_session = true;
         self.list_status = None;
         self.list.rekey_after_apply(kept, self.working.as_ref());
+        // The re-read document ends a pick; the Apply outcome stays the status.
+        self.note_pick_applied();
         true
     }
 
     /// Applies deferred row operations to the working filter and updates the status the way a
     /// list click does.
-    fn run_row_actions(&mut self, row_actions: Vec<RowAction>) {
+    fn run_row_actions(&mut self, mut row_actions: Vec<RowAction>) {
+        // The picker owns the locked rule: nothing aimed at it reaches the document.
+        if let Some(locked) = self.list.locked {
+            row_actions.retain(|a| super::rules::action_target(a) != Some(locked));
+        }
         let mut fold = self.settings.clone();
         if let Some(working) = &mut self.working {
             let (changed, status) = apply_row_actions_folding(
@@ -2652,6 +2838,9 @@ impl OverlayApp {
                 match apply::quit_step(dirty, true, apply::QuitEvent::Choice(quit_choice)) {
                     apply::QuitStep::CloseConfirm => {
                         self.quit_confirm = false;
+                        // A quit still waiting for a pick or reload (an earlier "Quit without
+                        // applying") is cancelled too, or Cancel would not cancel.
+                        self.quit_after_apply = false;
                         self.update.cancel_install();
                     }
                     apply::QuitStep::QuitNow => {
@@ -2779,7 +2968,7 @@ impl OverlayApp {
         let dirty = self.quit_dirty();
         let step = apply::quit_step(dirty, self.quit_confirm, apply::QuitEvent::TrayQuit);
         if step == apply::QuitStep::QuitNow {
-            if self.reload.is_running() {
+            if self.keys_in_flight() {
                 self.quit_after_reload = true;
                 return false;
             }
@@ -2805,7 +2994,7 @@ impl OverlayApp {
     /// (the window summoned again, a `styles.json` change on disk) open the Unapplied changes
     /// popup instead of being lost. Returns true when the shutdown began.
     fn run_deferred_quit(&mut self) -> bool {
-        if self.reload.is_running() {
+        if self.keys_in_flight() {
             return false;
         }
         if self.quit_after_apply {
@@ -2819,6 +3008,23 @@ impl OverlayApp {
             return self.request_quit();
         }
         false
+    }
+
+    /// Runs a "Quit without applying" chosen last frame. While an in-game reload or a pick is
+    /// still sending keys the shutdown waits for it like Apply & quit (never asking again), so
+    /// the clipboard restore is never cut off. Returns true when the shutdown
+    /// began.
+    fn run_quit_next_frame(&mut self) -> bool {
+        if !self.quit_next_frame {
+            return false;
+        }
+        self.quit_next_frame = false;
+        if self.keys_in_flight() {
+            self.quit_after_apply = true;
+            return false;
+        }
+        self.begin_shutdown();
+        true
     }
 
     /// Anything the Quit confirm guards: unapplied work, plus tier edits kept unused under
@@ -2854,93 +3060,144 @@ impl OverlayApp {
         apply::combined_dirty(rules_dirty, style_pending, config_dirty)
     }
 
-    /// The chord a hotkey pick on the CONFIG tab is compared with (`ConfigState::set_hotkey`'s
-    /// base): normally the live chord. After a start-up fallback (the saved `hotkey` was invalid,
-    /// or valid but in use by another app) it is `None`, so picking or resetting to the live
-    /// default is still a pending edit and Apply writes it explicitly: the warning then stops on
-    /// the next launch instead of staying stuck.
+    /// The chord a pick on the CONFIG tab is compared with (`ConfigState::set_hotkey`'s base)
+    /// for `slot`: normally the live chord. After a start-up fallback (the saved value was
+    /// invalid, or valid but in use by another app) it is `None`, so picking or resetting to the
+    /// live default is still a pending edit and Apply writes it explicitly: the warning then
+    /// stops on the next launch instead of staying stuck.
     ///
     /// With no chord registered at all (the default owned elsewhere, or no hotkey service) the
-    /// base is `None` too; [`Self::pick_hotkey`] then treats a pick of the shown chord on its own
-    /// (see [`Self::no_live_chord`]).
-    pub(crate) fn hotkey_base(&self) -> Option<Chord> {
-        if self.saved_hotkey_stale() {
+    /// base is `None` too; [`Self::set_slot_chord`] then treats a pick of the shown chord on its
+    /// own (see [`Self::no_live_chord_of`]).
+    fn chord_base(&self, slot: Slot) -> Option<Chord> {
+        if self.saved_chord_stale(slot) {
             None
         } else {
-            self.hotkey.live()
+            self.hotkey.live_of(slot)
         }
     }
 
-    /// No chord is registered and the saved value is not stale: the shown chord is the default
-    /// (or the saved one) that failed at start-up, or there is no hotkey service.
-    fn no_live_chord(&self) -> bool {
-        self.hotkey.live().is_none() && !self.saved_hotkey_stale()
+    /// The show / hide form of [`Self::chord_base`].
+    #[cfg(test)]
+    pub(crate) fn hotkey_base(&self) -> Option<Chord> {
+        self.chord_base(Slot::Toggle)
+    }
+
+    /// No chord is registered for `slot` and the saved value is not stale: the shown chord is
+    /// the default (or the saved one) that failed at start-up, or there is no hotkey service.
+    fn no_live_chord_of(&self, slot: Slot) -> bool {
+        self.hotkey.live_of(slot).is_none() && !self.saved_chord_stale(slot)
     }
 
     /// With no live chord, nothing pending, and a registrar: picking the shown chord makes it
-    /// pending so Apply retries the registration. Reset stays live
-    /// for the same reason.
-    fn hotkey_retry_possible(&self) -> bool {
-        self.no_live_chord() && self.hotkey.can_register()
+    /// pending so Apply retries the registration. Reset stays live for the same reason.
+    fn retry_possible_of(&self, slot: Slot) -> bool {
+        self.no_live_chord_of(slot) && self.hotkey.can_register()
     }
 
-    /// The saved `hotkey` is not the chord the overlay uses: invalid, or valid but different
-    /// from the registered chord (a start-up fallback). With nothing registered it is compared
-    /// with the shown chord instead, so a saved chord that merely failed to register (taken by
-    /// another app, or no hotkey service) is not stale. Reset stays
-    /// live while stale, so the default can be saved explicitly.
+    /// The saved chord of `slot` is not the one the overlay uses: invalid, or valid but
+    /// different from the registered chord (a start-up fallback). With nothing registered it is
+    /// compared with the shown chord instead, so a saved chord that merely failed to register
+    /// (taken by another app, or no hotkey service) is not stale. Reset stays live while stale,
+    /// so the default can be saved explicitly. A runtime without the slot is never stale.
+    fn saved_chord_stale(&self, slot: Slot) -> bool {
+        let Some(shown) = self.hotkey.shown_of(slot) else {
+            return false;
+        };
+        let target = self.hotkey.live_of(slot).unwrap_or(shown);
+        let (invalid, saved) = match slot {
+            Slot::Toggle => (self.settings.hotkey_invalid, self.settings.saved_hotkey()),
+            Slot::Pick => (
+                self.settings.pick_hotkey_invalid,
+                self.settings.saved_pick_hotkey(),
+            ),
+        };
+        invalid || saved.is_some_and(|saved| saved != target)
+    }
+
+    #[cfg(test)]
     fn saved_hotkey_stale(&self) -> bool {
-        let target = self.hotkey.live().unwrap_or(self.hotkey.shown());
-        self.settings.hotkey_invalid
-            || self
-                .settings
-                .saved_hotkey()
-                .is_some_and(|saved| saved != target)
+        self.saved_chord_stale(Slot::Toggle)
     }
 
-    /// Makes `chord` the pending show / hide hotkey, or clears the edit when it is the base (the
+    /// The pending chord of `slot` in the CONFIG state.
+    fn slot_pending(config: &ConfigState, slot: Slot) -> Option<Chord> {
+        match slot {
+            Slot::Toggle => config.hotkey_pending(),
+            Slot::Pick => config.pick_hotkey_pending(),
+        }
+    }
+
+    /// The chord `slot` will have once Apply runs: pending, else the one the row shows.
+    fn effective_chord(&self, slot: Slot) -> Option<Chord> {
+        let pending = self
+            .config
+            .as_ref()
+            .ok()
+            .and_then(|c| Self::slot_pending(c, slot));
+        pending.or(self.hotkey.shown_of(slot))
+    }
+
+    /// Makes `chord` the pending chord of `slot`, or clears the edit when it is the base (the
     /// applied chord). A real change is a CONFIG edit, so the last Apply message goes.
     ///
     /// With no live chord, picking the chord that is already pending drops the edit, whatever
-    /// the saved value: Apply refuses it while the chord cannot be
-    /// registered, and the Config Revert would also discard the style edits.
+    /// the saved value: Apply refuses it while the chord cannot be registered, and the Config
+    /// Revert would also discard the style edits.
     ///
     /// With no live chord (and no stale saved value), picking the chord the button shows drops a
-    /// pending edit when there is one. With nothing pending it makes that chord
-    /// pending so Apply retries the registration, when a registrar exists; with no hotkey
-    /// service it stays clear.
-    fn pick_hotkey(&mut self, chord: Chord) {
-        let base = self.hotkey_base();
-        let nothing_live = self.hotkey.live().is_none();
-        let no_live = self.no_live_chord();
-        let retry = self.hotkey_retry_possible();
-        let shown = self.hotkey.shown();
+    /// pending edit when there is one. With nothing pending it makes that chord pending so Apply
+    /// retries the registration, when a registrar exists; with no hotkey service it stays clear.
+    fn set_slot_chord(&mut self, slot: Slot, chord: Chord) {
+        let Some(shown) = self.hotkey.shown_of(slot) else {
+            return;
+        };
+        let base = self.chord_base(slot);
+        let nothing_live = self.hotkey.live_of(slot).is_none();
+        let no_live = self.no_live_chord_of(slot);
+        let retry = self.retry_possible_of(slot);
         let Ok(config) = &mut self.config else {
             return;
         };
-        let before = config.hotkey_pending();
+        let before = Self::slot_pending(config, slot);
+        let (set, clear): ChordSetters = match slot {
+            Slot::Toggle => (ConfigState::set_hotkey, ConfigState::clear_hotkey),
+            Slot::Pick => (ConfigState::set_pick_hotkey, ConfigState::clear_pick_hotkey),
+        };
         if nothing_live && before == Some(chord) {
-            config.clear_hotkey();
+            clear(config);
         } else if no_live && chord == shown {
             if before.is_none() && retry {
-                config.set_hotkey(chord, None);
+                set(config, chord, None);
             } else {
-                config.clear_hotkey();
+                clear(config);
             }
         } else {
-            config.set_hotkey(chord, base);
+            set(config, chord, base);
         }
-        if config.hotkey_pending() != before {
+        if Self::slot_pending(config, slot) != before {
             self.clear_events_on_edit();
         }
+    }
+
+    /// The show / hide form of [`Self::set_slot_chord`].
+    fn pick_hotkey(&mut self, chord: Chord) {
+        self.set_slot_chord(Slot::Toggle, chord);
     }
 
     /// The keybind button was clicked: capture the next key combination. Whatever widget held
     /// keyboard focus gives it up, so no text field keeps a caret while the keys go elsewhere.
     fn start_capture(&mut self, ctx: &egui::Context) {
-        if self.config.is_err() {
+        self.start_capture_slot(ctx, Slot::Toggle);
+    }
+
+    /// [`Self::start_capture`] for either row: starting one row's capture ends the other's
+    /// (only one captures at a time).
+    fn start_capture_slot(&mut self, ctx: &egui::Context, slot: Slot) {
+        if self.config.is_err() || (slot == Slot::Pick && !self.hotkey.has_pick()) {
             return;
         }
+        self.capture_slot = slot;
         self.capture = Some(super::chord::CaptureState::default());
         ctx.memory_mut(|m| {
             if let Some(id) = m.focused() {
@@ -2963,7 +3220,10 @@ impl OverlayApp {
         if self.capture.is_none() {
             return;
         }
-        let button = self.config_ui.hotkey_button_rect;
+        let button = match self.capture_slot {
+            Slot::Toggle => self.config_ui.hotkey_button_rect,
+            Slot::Pick => self.config_ui.pick_button_rect,
+        };
         let pressed_outside = ctx.input(|i| {
             i.events.iter().any(|e| {
                 matches!(
@@ -3015,24 +3275,53 @@ impl OverlayApp {
         match super::chord::capture_step(state, &input) {
             super::chord::CaptureStep::Continue => {}
             super::chord::CaptureStep::Cancel => self.capture = None,
-            super::chord::CaptureStep::Commit(chord) => {
-                self.capture = None;
-                self.pick_hotkey(chord);
-            }
+            super::chord::CaptureStep::Commit(chord) => self.commit_captured(chord),
         }
+    }
+
+    /// A chord was captured for the capturing row. One equal to the other row's effective chord
+    /// is refused (`Same as Show / hide` / `Same as Pick item`) and capturing goes on; anything
+    /// else ends the capture and is the row's pending chord.
+    fn commit_captured(&mut self, chord: Chord) {
+        let slot = self.capture_slot;
+        let other = match slot {
+            Slot::Toggle => Slot::Pick,
+            Slot::Pick => Slot::Toggle,
+        };
+        if self.hotkey.has_pick() && self.effective_chord(other) == Some(chord) {
+            if let Some(state) = self.capture.as_mut() {
+                state.rejected = Some(match slot {
+                    Slot::Pick => super::chord::RejectReason::SameAsShowHide,
+                    Slot::Toggle => super::chord::RejectReason::SameAsPickItem,
+                });
+            }
+            return;
+        }
+        self.capture = None;
+        self.set_slot_chord(slot, chord);
     }
 
     /// The live hotkey was pressed. While capturing it is not a toggle: its keys never reach the
     /// window (the OS hands them to the hotkey), so the press is taken as capturing the applied
     /// chord itself. Returns whether a capture took it.
     fn capture_live_hotkey(&mut self) -> bool {
+        self.capture_live_press(Slot::Toggle)
+    }
+
+    /// The live chord of `slot` was pressed while a capture may be running: taken as capturing
+    /// that applied chord through [`Self::commit_captured`] for either row, so it is refused as
+    /// a duplicate when it equals the other row's effective chord (even for the capturing row's
+    /// own live chord, which the other row may have taken as its pending chord).
+    /// Returns whether a capture took the press.
+    fn capture_live_press(&mut self, slot: Slot) -> bool {
         if self.capture.is_none() {
             return false;
         }
-        self.capture = None;
-        if let Some(live) = self.hotkey.live() {
-            self.pick_hotkey(live);
-        }
+        let Some(live) = self.hotkey.live_of(slot) else {
+            self.capture = None;
+            return true;
+        };
+        self.commit_captured(live);
         true
     }
 
@@ -3050,18 +3339,42 @@ impl OverlayApp {
     /// What the CONFIG tab's Show / hide overlay row shows; `None` without a loaded CONFIG
     /// state. `held` is the modifiers held right now (the live caption while capturing).
     fn hotkey_row_view(&self, held: egui::Modifiers) -> Option<config_view::HotkeyRowView> {
+        self.slot_row_view(Slot::Toggle, held)
+    }
+
+    /// What one Overlay row shows (see [`Self::hotkey_row_view`]); `None` without a loaded
+    /// CONFIG state or for a slot the runtime does not have.
+    fn slot_row_view(
+        &self,
+        slot: Slot,
+        held: egui::Modifiers,
+    ) -> Option<config_view::HotkeyRowView> {
         use config_view::HotkeyCaption;
         let config = self.config.as_ref().ok()?;
-        let pending = config.hotkey_pending();
-        let chord = pending.unwrap_or(self.hotkey.shown());
-        let default = super::chord::DEFAULT;
+        let pending = Self::slot_pending(config, slot);
+        let chord = pending.unwrap_or(self.hotkey.shown_of(slot)?);
+        let default = match slot {
+            Slot::Toggle => super::chord::DEFAULT,
+            Slot::Pick => super::chord::PICK_DEFAULT,
+        };
+        let capturing = self.capture.is_some() && self.capture_slot == slot;
         // A stale saved chord keeps Reset live until the default is pending, so it can be saved.
         // With no chord registered (the default failed at start-up) Reset stays live while
         // nothing is pending, so Apply can retry the registration.
         let reset_enabled = chord != default
-            || (self.saved_hotkey_stale() && pending != Some(default))
-            || (self.hotkey_retry_possible() && pending.is_none());
-        let (caption, caption_kind) = match &self.capture {
+            || (self.saved_chord_stale(slot) && pending != Some(default))
+            || (self.retry_possible_of(slot) && pending.is_none());
+        // A pick row left on the show / hide chord (no free default at start-up) has no chord of
+        // its own: it says so in the reject colour rather than repeating that chord.
+        let same_as_toggle =
+            slot == Slot::Pick && self.effective_chord(Slot::Toggle) == Some(chord);
+        let (caption, caption_kind) = match self.capture.as_ref().filter(|_| capturing) {
+            None if same_as_toggle => (
+                super::chord::RejectReason::SameAsShowHide
+                    .caption()
+                    .to_string(),
+                HotkeyCaption::Rejected,
+            ),
             None => (chord.text(), HotkeyCaption::Rest),
             Some(state) => match state.rejected {
                 Some(reason) => (reason.caption().to_string(), HotkeyCaption::Rejected),
@@ -3075,7 +3388,7 @@ impl OverlayApp {
             caption,
             caption_kind,
             chord_text: chord.text(),
-            capturing: self.capture.is_some(),
+            capturing,
             reset_enabled,
         })
     }
@@ -3086,6 +3399,7 @@ impl OverlayApp {
     /// no hotkey. The caller then sets `quit_requested` for the single
     /// deferred viewport Close.
     fn begin_shutdown(&mut self) {
+        self.toast = None;
         self.hotkey.release();
         self.tray.release();
         // Release the instance name now, before this frame's show-request poll: from here on a
@@ -3338,7 +3652,10 @@ impl OverlayApp {
         self.refresh_inputs();
         if let Some(warning) = settings_warning {
             // Reload never re-registers the hotkey, so the warning names the chord still live.
-            self.list_status = Some(settings::reload_hotkey_warning(warning, self.hotkey.live()));
+            self.list_status = Some(settings::reload_pick_hotkey_warning(
+                settings::reload_hotkey_warning(warning, self.hotkey.live()),
+                self.hotkey.live_of(Slot::Pick),
+            ));
         }
         self.refresh_filters();
         // Config edits survive a RULES reload unless the root moved or the load had failed.
@@ -3578,10 +3895,16 @@ impl OverlayApp {
                     self.run_apply(ctx, true);
                 }
                 ConfigAction::StartHotkeyCapture => self.start_capture(ctx),
-                ConfigAction::CancelHotkeyCapture => self.capture = None,
+                ConfigAction::CancelHotkeyCapture | ConfigAction::CancelPickCapture => {
+                    self.capture = None
+                }
+                ConfigAction::StartPickCapture => self.start_capture_slot(ctx, Slot::Pick),
                 ConfigAction::ResetHotkey => {
                     self.capture = None;
                     self.pick_hotkey(super::chord::DEFAULT);
+                    if self.hotkey.has_pick() {
+                        self.set_slot_chord(Slot::Pick, super::chord::PICK_DEFAULT);
+                    }
                 }
                 ConfigAction::Reload => {
                     match config_reload_plan(self.config.is_err(), &self.changed_on_disk) {
@@ -3704,6 +4027,11 @@ impl OverlayApp {
                 && !footer.filter_damaged,
             skin: Some(skin),
             hotkey: self.hotkey_row_view(ui.ctx().input(|i| i.modifiers)),
+            pick_hotkey: if self.hotkey.has_pick() {
+                self.slot_row_view(Slot::Pick, ui.ctx().input(|i| i.modifiers))
+            } else {
+                None
+            },
         };
         w::ff_scroll_area(ui, skin, "config", |ui| match &self.config {
             Ok(state) => {
@@ -3892,6 +4220,21 @@ impl eframe::App for OverlayApp {
         if self.window.is_none() {
             self.window = win::from_frame(frame);
         }
+        // Start in the tray: eframe shows the root once its first frame is painted. It was created
+        // off-screen, so nothing is seen; conceal it the first frame it is shown, unless
+        // something already revealed it (the Reveal below clears the flag).
+        if self.start_hidden
+            && let Some(window) = &self.window
+            && win::is_shown(window)
+        {
+            self.start_hidden = false;
+            if self.visibility == Visibility::Hidden {
+                win::conceal(window);
+            }
+        }
+        // Read before anything this frame can reveal the window: the state eframe chose its
+        // paint path by.
+        self.picker_host.root_on_screen = self.window.as_ref().is_some_and(win::is_shown);
         if self.sound_dir_stale {
             self.sound_dir_stale = false;
             super::sound_files::set_dir(ui.ctx(), self.sound_dir());
@@ -3904,7 +4247,8 @@ impl eframe::App for OverlayApp {
         // Dock on the game's monitor (the primary one without the game): once as soon as the
         // window handle exists, again on every summon (below), and once more when the window's
         // scale changes after a move between monitors.
-        if let Some(window) = &self.window {
+        // Not while the root still waits off-screen to be concealed: docking would move it on screen.
+        if let Some(window) = self.window.as_ref().filter(|_| !self.start_hidden) {
             let ppp = ui.ctx().input(|i| i.viewport().native_pixels_per_point);
             if (!self.docked || (ppp.is_some() && ppp != self.dock_ppp))
                 && win::dock_left(window, shell::WIDTH)
@@ -3917,26 +4261,30 @@ impl eframe::App for OverlayApp {
         // Poll the global hotkey (D-09). Accept only our own registered id
         // and only the Pressed state — without the state filter, a single
         // keypress toggles twice (once on press, once on release).
-        if let Ok(event) = global_hotkey::GlobalHotKeyEvent::receiver().try_recv()
-            && let Some(id) = self.hotkey.live_id()
-            && event.id == id
-            && event.state == global_hotkey::HotKeyState::Pressed
-        {
-            // While the CONFIG tab captures a chord, the live one is that chord, not a
-            // toggle.
-            //
-            // Otherwise only while the user is actually in the game — or in the window
-            // itself, so the same key can dismiss it once it has focus. The binding is
-            // registered system-wide, which is what lets it reach a fullscreen game, but
-            // a key that also fires in a browser or an editor is a key the user cannot
-            // use for anything else (author, 2026-09-15).
-            //
-            // The event is still drained either way: leaving it queued would make the
-            // next in-game press replay a stale one.
-            if self.capture_live_hotkey() {
-                ui.ctx().request_repaint();
-            } else if win::foreground_is_game_or_overlay(self.window.as_ref()) {
-                self.toggle_requested = true;
+        // Drain every queued event (two chords, plus a Released per press): leaving one queued
+        // would replay a stale press later. Only `Pressed` acts, dispatched by slot.
+        while let Ok(event) = global_hotkey::GlobalHotKeyEvent::receiver().try_recv() {
+            match pressed_slot(event.state, self.hotkey.slot_for_id(event.id)) {
+                Some(Slot::Toggle) => {
+                    // While the CONFIG tab captures a chord, the live one is that chord, not
+                    // a toggle.
+                    //
+                    // Otherwise only while the user is actually in the game — or in the
+                    // window itself, so the same key can dismiss it once it has focus. The
+                    // binding is registered system-wide, which is what lets it reach a
+                    // fullscreen game, but a key that also fires in a browser or an editor is
+                    // a key the user cannot use for anything else (author, 2026-09-15).
+                    if self.capture_live_hotkey() {
+                        ui.ctx().request_repaint();
+                    } else if win::foreground_is_game_or_overlay(
+                        self.window.as_ref(),
+                        self.picker_window(),
+                    ) {
+                        self.toggle_requested = true;
+                    }
+                }
+                Some(Slot::Pick) => self.on_pick_pressed(ui.ctx()),
+                None => {}
             }
         }
 
@@ -4019,10 +4367,10 @@ impl eframe::App for OverlayApp {
         // "Quit without applying" was chosen in the confirm last frame. It runs here, before the
         // show-request poll below, like every other quit path (WR-08).
         if self.quit_next_frame {
-            self.quit_next_frame = false;
-            if !quit_requested {
+            if quit_requested {
+                self.quit_next_frame = false;
+            } else if self.run_quit_next_frame() {
                 quit_requested = true;
-                self.begin_shutdown();
             }
         }
 
@@ -4062,6 +4410,8 @@ impl eframe::App for OverlayApp {
             self.folder_pick.is_open(),
             self.folder_pick.since_close(),
         );
+        // The picker takes focus from the root, which must neither hide nor drop to a crawl.
+        let focused = focused || self.pick_open();
         if self.folder_pick.since_close().is_some() {
             ui.ctx()
                 .request_repaint_after(super::folder_dialog::CLOSE_GRACE);
@@ -4077,6 +4427,9 @@ impl eframe::App for OverlayApp {
             if let Some(window) = &self.window {
                 match effect {
                     visibility::Effect::Reveal => {
+                        self.start_hidden = false;
+                        // The toast never stays up over the window.
+                        self.toast = None;
                         // Every summon re-docks first: the game may have moved monitors.
                         let _ = win::dock_left(window, shell::WIDTH);
                         win::reveal(window)
@@ -4134,6 +4487,26 @@ impl eframe::App for OverlayApp {
             }
             ui.ctx().request_repaint();
         }
+        // Ctrl+V in the shown overlay with no text field focused opens pasted item text in the
+        // picker (a field that has focus takes the paste as text, as always).
+        if self.visibility != Visibility::Hidden
+            && !self.is_shot()
+            && ui.ctx().memory(|m| m.focused().is_none())
+        {
+            let pasted = ui.ctx().input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Paste(t) => Some(t.clone()),
+                    _ => None,
+                })
+            });
+            if let Some(text) = pasted {
+                self.on_paste(ui.ctx(), &text);
+            }
+        }
+        // After the conceal above, so a result cannot be cleared in the frame it lands.
+        self.poll_pick(ui.ctx());
+        self.pick_frame_check();
+        self.watch_game();
 
         // Explicit polling cadence rather than relying on eframe's internal
         // heartbeat (RESEARCH Pattern 3). eframe >= 0.34 already gives
@@ -4174,7 +4547,7 @@ impl eframe::App for OverlayApp {
         let styles_dirty = self
             .config
             .as_ref()
-            .is_ok_and(|c| c.styles_dirty() || c.hotkey_dirty());
+            .is_ok_and(|c| c.styles_dirty() || c.chords_dirty());
         let tiers_dirty = self.config.as_ref().is_ok_and(|c| c.tiers_dirty());
         let rules_dirty = self.working.as_ref().is_some_and(|w| w.is_dirty());
         let economy_staged = self.working.as_ref().is_some_and(|w| w.economy_staged());
@@ -4300,7 +4673,18 @@ impl eframe::App for OverlayApp {
         );
         cui.set_clip_rect(shell_frame.content);
         let mut about_action: Option<super::about_view::AboutAction> = None;
+        #[cfg(debug_assertions)]
+        let drew_gallery = match self.shot.as_mut().and_then(|s| s.gallery.as_mut()) {
+            Some(g) => {
+                g.show(&mut cui);
+                true
+            }
+            None => false,
+        };
+        #[cfg(not(debug_assertions))]
+        let drew_gallery = false;
         match self.tab {
+            _ if drew_gallery => {}
             ShellTab::Rules => self.rules_content(&mut cui, &skin, actions, &mut row_actions),
             ShellTab::Config => {
                 config_actions = self.config_body(&mut cui, &skin, config_footer);
@@ -4367,26 +4751,31 @@ impl eframe::App for OverlayApp {
         }
 
         // Bottom bar: the one status line plus Revert / Reload / Apply.
-        let bar_state = shell::bar_state(
-            self.tab,
-            actions,
-            ConfigBarInputs {
-                styles_dirty,
-                tiers_dirty,
-                economy_staged,
-                apply_enabled: config_footer.apply_enabled,
-                tier_errors: self.config.as_ref().is_ok_and(|c| c.has_tier_errors()),
-                load_error: self.config.is_err()
-                    || self
-                        .config
-                        .as_ref()
-                        .is_ok_and(|c| c.styles_error().is_some() || c.tiers_error().is_some()),
-                rules_blocking: blocking > 0,
-                damaged: state == FilterState::Damaged,
-                config_invalid: self.config_invalid(),
-            },
-            changed,
-        );
+        let bar_inputs = ConfigBarInputs {
+            styles_dirty,
+            tiers_dirty,
+            economy_staged,
+            apply_enabled: config_footer.apply_enabled,
+            tier_errors: self.config.as_ref().is_ok_and(|c| c.has_tier_errors()),
+            load_error: self.config.is_err()
+                || self
+                    .config
+                    .as_ref()
+                    .is_ok_and(|c| c.styles_error().is_some() || c.tiers_error().is_some()),
+            rules_blocking: blocking > 0,
+            damaged: state == FilterState::Damaged,
+            config_invalid: self.config_invalid(),
+        };
+        let bar_state = shell::bar_state(self.tab, actions, bar_inputs, changed);
+        // Confirm in the picker is a RULES-tab Apply that also applies every other tab's edits.
+        let pick_preflight = if self.pick_open() {
+            picker_host::picker_preflight(
+                &shell::bar_state(ShellTab::Rules, actions, bar_inputs, changed),
+                &bar_inputs,
+            )
+        } else {
+            Ok(())
+        };
         let sync_outcome = self.sync_outcome();
         let event = shell::event_from(
             self.update_message.clone(),
@@ -4443,6 +4832,8 @@ impl eframe::App for OverlayApp {
                 shell::indicator_kind(self.apply_state),
             ),
         });
+        let mut status = status;
+        status.tip = status.tip.or_else(|| picker_glue::pick_tip(&status.text));
         let clicks = bottom_bar(ui, &skin, shell_frame.button_bar, &bar_state, &status);
         if clicks.status {
             jump_to = status.jump;
@@ -4591,6 +4982,8 @@ impl eframe::App for OverlayApp {
         self.overwrite_live = self.overwrite_decision();
         self.refresh_quit_tier_edits_only();
         self.end_interrupted_capture(quit_requested);
+        let popup_active = shell::active_popup(self.popup_flags(quit_requested)).is_some();
+        self.show_picker(ui.ctx(), pick_preflight, popup_active);
         if let Some(popup) = shell::active_popup(self.popup_flags(quit_requested)) {
             let spec = self.popup_spec_for(popup);
             let buttons: Vec<crate::skin::popup::PopupButton> = spec
@@ -5049,6 +5442,7 @@ mod tests {
     use crate::compile::PriceSourcePolicy;
     use crate::dynamic::LoadedFilter;
     use crate::overlay::apply::{self, ApplyOutcome};
+    use crate::overlay::hotkey::Slot;
     use crate::overlay::rule_list::ListUi;
     use crate::overlay::rules::{RowAction, WorkingFilter};
 
@@ -6564,6 +6958,19 @@ Hide
             spec.body
         );
         assert!(spec.buttons.iter().all(|b| b.0 != "Overwrite"));
+    }
+
+    #[test]
+    fn actions_aimed_at_the_locked_rule_are_dropped() {
+        let (mut app, _ctx) = popup_app(RULES);
+        let rows = app.working.as_ref().unwrap().rows();
+        let (first, second) = (rows[0].id, rows[1].id);
+        let before = app.working.as_ref().unwrap().text().to_string();
+        app.list.locked = Some(first);
+        app.run_row_actions(vec![RowAction::Delete(first)]);
+        assert_eq!(app.working.as_ref().unwrap().text(), before);
+        app.run_row_actions(vec![RowAction::Delete(second)]);
+        assert_ne!(app.working.as_ref().unwrap().text(), before);
     }
 
     /// 32 UI review: a fresh list event (`Section added…`) wins over the standing out-of-date
@@ -8093,6 +8500,122 @@ Hide
     }
 
     #[test]
+    fn quit_without_applying_waits_for_a_running_pick() {
+        let (mut app, ctx) = popup_app(RULES);
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        assert!(app.pick.start_for_test(move || {
+            let _ = gate.recv();
+            Err(crate::overlay::chat::PickFailure::NothingCopied)
+        }));
+        app.quit_next_frame = true;
+        assert!(!app.run_quit_next_frame(), "no shutdown mid-pick");
+        assert!(!app.quit_next_frame && app.quit_after_apply);
+        assert!(!app.run_deferred_quit());
+        drop(release);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while app.keys_in_flight() {
+            app.poll_pick(&ctx);
+            assert!(std::time::Instant::now() < deadline, "pick never landed");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(app.run_deferred_quit());
+        // With nothing in flight it quits at once.
+        let (mut app, _ctx) = popup_app(RULES);
+        app.quit_next_frame = true;
+        assert!(app.run_quit_next_frame());
+    }
+
+    #[test]
+    fn cancel_on_a_second_quit_popup_drops_a_quit_waiting_for_a_pick() {
+        let (mut app, ctx) = popup_app(RULES);
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        assert!(app.pick.start_for_test(move || {
+            let _ = gate.recv();
+            Err(crate::overlay::chat::PickFailure::NothingCopied)
+        }));
+        app.quit_next_frame = true;
+        assert!(!app.run_quit_next_frame());
+        assert!(app.quit_after_apply);
+        // A second quit request opens the popup again; its Cancel must cancel the waiting quit.
+        app.quit_confirm = true;
+        app.dispatch_popup(&ctx, crate::overlay::shell::Popup::Quit, 2);
+        assert!(!app.quit_confirm && !app.quit_after_apply);
+        drop(release);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while app.keys_in_flight() {
+            app.poll_pick(&ctx);
+            assert!(std::time::Instant::now() < deadline, "pick never landed");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!app.run_deferred_quit(), "the cancelled quit does not run");
+    }
+
+    #[test]
+    fn a_clean_quit_waits_for_a_running_pick() {
+        let (mut app, ctx) = popup_app(RULES);
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        assert!(app.pick.start_for_test(move || {
+            let _ = gate.recv();
+            Err(crate::overlay::chat::PickFailure::NothingCopied)
+        }));
+        assert!(!app.request_quit());
+        assert!(app.quit_after_reload);
+        assert!(!app.run_deferred_quit());
+        drop(release);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while app.keys_in_flight() {
+            app.poll_pick(&ctx);
+            assert!(std::time::Instant::now() < deadline, "pick never landed");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(app.run_deferred_quit());
+    }
+
+    #[test]
+    fn a_pressed_event_of_a_registered_slot_is_the_only_one_that_counts() {
+        use global_hotkey::HotKeyState::{Pressed, Released};
+        assert_eq!(
+            super::pressed_slot(Pressed, Some(Slot::Pick)),
+            Some(Slot::Pick)
+        );
+        assert_eq!(
+            super::pressed_slot(Pressed, Some(Slot::Toggle)),
+            Some(Slot::Toggle)
+        );
+        assert_eq!(super::pressed_slot(Released, Some(Slot::Pick)), None);
+        assert_eq!(super::pressed_slot(Pressed, None), None);
+    }
+
+    #[test]
+    fn a_pick_message_carries_its_hover_tip_on_the_status_line() {
+        let status = shell::status_for(StatusInputs {
+            root_error: None,
+            event: shell::event_from(
+                None,
+                false,
+                Some(("Nothing copied".into(), w::StatusKind::Warning)),
+                None,
+                None,
+                None,
+            ),
+            grammar_gate: None,
+            filter_error: None,
+            game_folder_missing: None,
+            syncing: false,
+            ended_league: None,
+            unknown: None,
+            migrated: false,
+            absent: false,
+            indicator: (
+                crate::overlay::apply::indicator(crate::overlay::apply::ApplyState::Unapplied),
+                shell::indicator_kind(crate::overlay::apply::ApplyState::Unapplied),
+            ),
+        });
+        assert_eq!(status.text, "Nothing copied");
+        assert!(super::picker_glue::pick_tip(&status.text).is_some());
+    }
+
+    #[test]
     fn edits_made_while_a_clean_quit_waits_open_the_quit_popup() {
         let (mut app, _ctx) = popup_app(RULES);
         assert!(!app.quit_dirty());
@@ -9064,6 +9587,139 @@ Hide
         (rt, warning, log)
     }
 
+    /// [`fake_runtime`] with both slots (show / hide and pick item).
+    fn fake_runtime_both(
+        taken: &[crate::overlay::chord::Chord],
+    ) -> (crate::overlay::hotkey::HotkeyRuntime, HotkeyLog) {
+        let log: HotkeyLog = std::rc::Rc::default();
+        let reg = crate::overlay::hotkey::FakeRegistrar {
+            taken: taken.iter().copied().collect(),
+            log: log.clone(),
+        };
+        let (rt, _) =
+            crate::overlay::hotkey::HotkeyRuntime::startup_both(Some(Box::new(reg)), None, None);
+        log.borrow_mut().clear();
+        (rt, log)
+    }
+
+    const CTRL_ALT_P: crate::overlay::chord::Chord = crate::overlay::chord::Chord {
+        ctrl: true,
+        shift: false,
+        alt: true,
+        key: crate::overlay::chord::ChordKey::Letter(b'P'),
+    };
+
+    fn saved_key_in(root: &std::path::Path, key: &str) -> Option<String> {
+        let text = std::fs::read_to_string(root.join("ff-settings.json")).ok()?;
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        v[key].as_str().map(str::to_string)
+    }
+
+    #[test]
+    fn a_pick_only_apply_registers_then_gives_up_the_old_pick_chord() {
+        use crate::overlay::chord::PICK_DEFAULT;
+        let mut rig = rig(RULES);
+        let (rt, log) = fake_runtime_both(&[]);
+        rig.hotkey = rt;
+        rig.config
+            .set_pick_hotkey(CTRL_ALT_P, rig.hotkey.live_of(Slot::Pick));
+        let r = rig.apply(false);
+        assert!(
+            matches!(r.outcome, AllOutcome::Applied { .. }),
+            "{:?}",
+            r.outcome
+        );
+        assert_eq!(
+            *log.borrow(),
+            ["register Ctrl+Alt+P", "unregister Ctrl+Shift+F"]
+        );
+        assert_eq!(rig.hotkey.live_of(Slot::Pick), Some(CTRL_ALT_P));
+        assert_ne!(rig.hotkey.live_of(Slot::Pick), Some(PICK_DEFAULT));
+        assert_eq!(
+            saved_key_in(rig.root.path(), "pick_hotkey").as_deref(),
+            Some("Ctrl+Alt+P")
+        );
+        assert_eq!(saved_key_in(rig.root.path(), "hotkey"), None);
+        assert!(
+            r.extras.ends_with(" Pick item is now Ctrl+Alt+P."),
+            "{}",
+            r.extras
+        );
+        assert_eq!(r.pick_saved, Some(CTRL_ALT_P));
+        assert_eq!(r.hotkey_saved, None);
+        assert_eq!(rig.config.pick_hotkey_pending(), None);
+        assert!(!r.filter_written);
+        assert!(
+            r.hotkey_only(),
+            "a chord-only Apply does not reload in game"
+        );
+    }
+
+    #[test]
+    fn a_taken_pick_chord_refuses_the_whole_apply() {
+        let mut rig = rig(RULES);
+        let (rt, log) = fake_runtime_both(&[CTRL_ALT_P]);
+        rig.hotkey = rt;
+        rig.config
+            .set_hotkey(CTRL_ALT_K, rig.hotkey.live_of(Slot::Toggle));
+        rig.config
+            .set_pick_hotkey(CTRL_ALT_P, rig.hotkey.live_of(Slot::Pick));
+        let r = rig.apply(false);
+        assert_eq!(
+            r.outcome,
+            AllOutcome::Failed(
+                "Ctrl+Alt+P is in use by another app. Ctrl+Shift+F still works; nothing was applied."
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            rig.hotkey.live_of(Slot::Toggle),
+            Some(crate::overlay::chord::DEFAULT)
+        );
+        assert_eq!(
+            rig.hotkey.live_of(Slot::Pick),
+            Some(crate::overlay::chord::PICK_DEFAULT)
+        );
+        assert!(!rig.root.path().join("ff-settings.json").exists());
+        // Whatever the registrar did, it ends with no extra chord registered.
+        let registered = log
+            .borrow()
+            .iter()
+            .filter(|l| l.starts_with("register") && !l.contains("Ctrl+Alt+P"))
+            .count();
+        let unregistered = log
+            .borrow()
+            .iter()
+            .filter(|l| l.starts_with("unregister"))
+            .count();
+        assert_eq!(registered, unregistered, "{:?}", log.borrow());
+        assert!(rig.config.chords_dirty());
+    }
+
+    #[test]
+    fn exchanging_the_two_chords_applies_and_says_both() {
+        use crate::overlay::chord::{DEFAULT, PICK_DEFAULT};
+        let mut rig = rig(RULES);
+        let (rt, _log) = fake_runtime_both(&[]);
+        rig.hotkey = rt;
+        rig.config.set_hotkey(PICK_DEFAULT, Some(DEFAULT));
+        rig.config.set_pick_hotkey(DEFAULT, Some(PICK_DEFAULT));
+        let r = rig.apply(false);
+        assert!(
+            matches!(r.outcome, AllOutcome::Applied { .. }),
+            "{:?}",
+            r.outcome
+        );
+        assert!(
+            r.extras
+                .ends_with(" Show / hide is now Ctrl+Shift+F. Pick item is now Ctrl+Shift+Z."),
+            "{}",
+            r.extras
+        );
+        assert_eq!(rig.hotkey.live_of(Slot::Toggle), Some(PICK_DEFAULT));
+        assert_eq!(rig.hotkey.live_of(Slot::Pick), Some(DEFAULT));
+    }
+
     fn saved_hotkey_in(root: &std::path::Path) -> Option<String> {
         let text = std::fs::read_to_string(root.join("ff-settings.json")).ok()?;
         let v: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -9381,6 +10037,390 @@ Hide
 
     fn pending_hotkey(app: &super::OverlayApp) -> Option<crate::overlay::chord::Chord> {
         app.config.as_ref().unwrap().hotkey_pending()
+    }
+
+    fn both_app() -> (super::OverlayApp, egui::Context, tempfile::TempDir) {
+        let (rt, _log) = fake_runtime_both(&[]);
+        let (mut app, ctx, home) = hotkey_app("{}", rt, None);
+        assert!(app.config.is_ok());
+        app.tab = ShellTab::Config;
+        (app, ctx, home)
+    }
+
+    fn pending_pick(app: &super::OverlayApp) -> Option<crate::overlay::chord::Chord> {
+        app.config.as_ref().unwrap().pick_hotkey_pending()
+    }
+
+    #[test]
+    fn a_pick_chord_is_pending_until_the_live_one_is_picked_again() {
+        let (mut app, _ctx, _home) = both_app();
+        app.set_slot_chord(Slot::Pick, CTRL_ALT_P);
+        assert_eq!(pending_pick(&app), Some(CTRL_ALT_P));
+        assert_eq!(pending_hotkey(&app), None);
+        app.set_slot_chord(Slot::Pick, crate::overlay::chord::PICK_DEFAULT);
+        assert_eq!(pending_pick(&app), None);
+    }
+
+    #[test]
+    fn a_stale_saved_pick_chord_keeps_reset_live_until_the_default_is_pending() {
+        use crate::overlay::chord::PICK_DEFAULT;
+        // The saved pick chord is in use at start-up: the default runs, the saved one is stale.
+        let log: HotkeyLog = std::rc::Rc::default();
+        let reg = crate::overlay::hotkey::FakeRegistrar {
+            taken: [CTRL_ALT_P].into_iter().collect(),
+            log: log.clone(),
+        };
+        let (rt, warning) = crate::overlay::hotkey::HotkeyRuntime::startup_both(
+            Some(Box::new(reg)),
+            None,
+            Some(CTRL_ALT_P),
+        );
+        assert!(warning.is_some());
+        let (mut app, _ctx, _home) = hotkey_app(r#"{"pick_hotkey":"Ctrl+Alt+P"}"#, rt, warning);
+        assert_eq!(app.hotkey.live_of(Slot::Pick), Some(PICK_DEFAULT));
+        assert!(app.saved_chord_stale(Slot::Pick));
+        assert_eq!(app.chord_base(Slot::Pick), None);
+        let view = app.slot_row_view(Slot::Pick, Default::default()).unwrap();
+        assert!(view.reset_enabled);
+        app.set_slot_chord(Slot::Pick, PICK_DEFAULT);
+        assert_eq!(pending_pick(&app), Some(PICK_DEFAULT));
+        let view = app.slot_row_view(Slot::Pick, Default::default()).unwrap();
+        assert!(!view.reset_enabled);
+    }
+
+    #[test]
+    fn reset_makes_both_defaults_pending_and_one_revert_clears_both() {
+        use crate::overlay::chord::{DEFAULT, PICK_DEFAULT};
+        let (mut app, ctx, _home) = both_app();
+        app.set_slot_chord(Slot::Toggle, CTRL_ALT_K);
+        app.set_slot_chord(Slot::Pick, CTRL_ALT_P);
+        // Make the applied chords the odd ones, so Reset has something to restore.
+        let (rt, _log) = fake_runtime_both(&[]);
+        app.hotkey = rt;
+        app.config.as_mut().unwrap().revert();
+        let base_k = app.hotkey.live_of(Slot::Toggle);
+        assert_eq!(base_k, Some(DEFAULT));
+        app.set_slot_chord(Slot::Toggle, CTRL_ALT_K);
+        app.set_slot_chord(Slot::Pick, CTRL_ALT_P);
+        app.handle_config_actions(&ctx, vec![ConfigAction::ResetHotkey]);
+        // Back at the applied defaults: both edits are gone.
+        assert_eq!(pending_hotkey(&app), None);
+        assert_eq!(pending_pick(&app), None);
+        // From non-default applied chords, Reset sets both defaults at once.
+        app.config.as_mut().unwrap().set_hotkey(CTRL_ALT_K, None);
+        app.config
+            .as_mut()
+            .unwrap()
+            .set_pick_hotkey(CTRL_ALT_P, None);
+        app.handle_config_actions(&ctx, vec![ConfigAction::ResetHotkey]);
+        let _ = (DEFAULT, PICK_DEFAULT);
+        app.config
+            .as_mut()
+            .unwrap()
+            .revert_scope(RevertScope::Styles);
+        assert!(!app.config.as_ref().unwrap().chords_dirty());
+    }
+
+    #[test]
+    fn a_pick_row_left_on_the_show_hide_chord_reads_same_as_show_hide() {
+        use crate::overlay::chord::PICK_DEFAULT;
+        let reg = crate::overlay::hotkey::FakeRegistrar {
+            taken: Default::default(),
+            log: std::rc::Rc::default(),
+        };
+        // An upgrade with `hotkey` Ctrl+Shift+F and no `pick_hotkey`: the pick has no chord.
+        let (rt, warning) = crate::overlay::hotkey::HotkeyRuntime::startup_both(
+            Some(Box::new(reg)),
+            Some(PICK_DEFAULT),
+            None,
+        );
+        assert!(warning.is_some_and(|w| w.contains("pick another in Config")));
+        let (mut app, _ctx, _home) = hotkey_app(r#"{"hotkey":"Ctrl+Shift+F"}"#, rt, None);
+        let view = app.slot_row_view(Slot::Pick, Default::default()).unwrap();
+        assert_eq!(view.caption, "Same as Show / hide");
+        assert_eq!(
+            view.caption_kind,
+            crate::overlay::config_view::HotkeyCaption::Rejected
+        );
+        // Moving show / hide away gives the pick row its chord back.
+        app.set_slot_chord(Slot::Toggle, CTRL_ALT_K);
+        let view = app.slot_row_view(Slot::Pick, Default::default()).unwrap();
+        assert_eq!(view.caption, "Ctrl+Shift+F");
+        assert_eq!(
+            view.caption_kind,
+            crate::overlay::config_view::HotkeyCaption::Rest
+        );
+    }
+
+    #[test]
+    fn a_later_settings_save_keeps_the_chord_key_apply_wrote_to_keep_them_apart() {
+        use crate::overlay::chord::DEFAULT;
+        // The saved show / hide chord is in use at start-up, so Ctrl+Shift+Z runs instead.
+        let (_, warning, _) = fake_runtime(&[CTRL_ALT_K], Some(CTRL_ALT_K));
+        assert!(warning.is_some());
+        let (rt, log) = fake_runtime_both(&[]);
+        let (mut app, ctx, home) = hotkey_app(r#"{"hotkey":"Ctrl+Alt+K"}"#, rt, warning);
+        drop(log);
+        assert!(app.saved_chord_stale(Slot::Toggle));
+        // Pick item takes the stale chord: Apply also writes the show / hide chord it runs on.
+        let base = app.hotkey.live_of(Slot::Pick);
+        app.config
+            .as_mut()
+            .unwrap()
+            .set_pick_hotkey(CTRL_ALT_K, base);
+        assert!(app.run_apply(&ctx, false), "{:?}", app.apply_message);
+        let file = || std::fs::read(home.path().join("ff-settings.json")).unwrap();
+        assert_eq!(
+            crate::settings::saved_chords(&file()),
+            (Some(DEFAULT), Some(CTRL_ALT_K))
+        );
+        assert_eq!(app.settings.hotkey.as_deref(), Some("Ctrl+Shift+Z"));
+        assert!(!app.saved_chord_stale(Slot::Toggle));
+        // A whole-file save afterwards (the reload toggle) keeps the two chords apart.
+        app.set_reload_after_apply(false);
+        assert_eq!(
+            crate::settings::saved_chords(&file()),
+            (Some(DEFAULT), Some(CTRL_ALT_K))
+        );
+    }
+
+    #[test]
+    fn applying_show_hide_off_the_pick_chord_makes_the_pick_row_work() {
+        use crate::overlay::chord::PICK_DEFAULT;
+        let reg = crate::overlay::hotkey::FakeRegistrar {
+            taken: Default::default(),
+            log: std::rc::Rc::default(),
+        };
+        // `hotkey` Ctrl+Shift+F and no `pick_hotkey`: the pick starts with no chord.
+        let (rt, warning) = crate::overlay::hotkey::HotkeyRuntime::startup_both(
+            Some(Box::new(reg)),
+            Some(PICK_DEFAULT),
+            None,
+        );
+        let (mut app, ctx, home) = hotkey_app(r#"{"hotkey":"Ctrl+Shift+F"}"#, rt, warning);
+        assert_eq!(app.hotkey.live_of(Slot::Pick), None);
+        app.set_slot_chord(Slot::Toggle, CTRL_ALT_K);
+        assert!(app.run_apply(&ctx, false), "{:?}", app.apply_message);
+        assert_eq!(app.hotkey.live_of(Slot::Toggle), Some(CTRL_ALT_K));
+        assert_eq!(app.hotkey.live_of(Slot::Pick), Some(PICK_DEFAULT));
+        assert_eq!(app.hotkey.failure_line(), None);
+        let view = app.slot_row_view(Slot::Pick, Default::default()).unwrap();
+        assert_eq!(view.caption, "Ctrl+Shift+F");
+        let (text, _) = app.apply_message.clone().unwrap();
+        assert!(
+            text.ends_with("Show / hide is now Ctrl+Alt+K. Pick item is now Ctrl+Shift+F."),
+            "{text}"
+        );
+        // `pick_hotkey` stays absent, which already means Ctrl+Shift+F.
+        let file = std::fs::read(home.path().join("ff-settings.json")).unwrap();
+        assert_eq!(
+            crate::settings::saved_chords(&file),
+            (Some(CTRL_ALT_K), None)
+        );
+    }
+
+    #[test]
+    fn the_reset_arm_sets_both_chords_from_odd_applied_ones() {
+        use crate::overlay::chord::{DEFAULT, PICK_DEFAULT};
+        let log: HotkeyLog = std::rc::Rc::default();
+        let reg = crate::overlay::hotkey::FakeRegistrar {
+            taken: Default::default(),
+            log,
+        };
+        let (rt, _) = crate::overlay::hotkey::HotkeyRuntime::startup_both(
+            Some(Box::new(reg)),
+            Some(CTRL_ALT_K),
+            Some(CTRL_ALT_P),
+        );
+        let (mut app, ctx, _home) = hotkey_app(
+            r#"{"hotkey":"Ctrl+Alt+K","pick_hotkey":"Ctrl+Alt+P"}"#,
+            rt,
+            None,
+        );
+        app.handle_config_actions(&ctx, vec![ConfigAction::ResetHotkey]);
+        assert_eq!(pending_hotkey(&app), Some(DEFAULT));
+        assert_eq!(pending_pick(&app), Some(PICK_DEFAULT));
+        assert_eq!(
+            app.config
+                .as_ref()
+                .unwrap()
+                .scope_dirty_count(RevertScope::Styles),
+            2
+        );
+        app.config
+            .as_mut()
+            .unwrap()
+            .revert_scope(RevertScope::Styles);
+        assert!(!app.config.as_ref().unwrap().chords_dirty());
+    }
+
+    #[test]
+    fn starting_the_pick_capture_takes_over_from_the_toggle_row() {
+        let (mut app, ctx, _home) = both_app();
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartHotkeyCapture]);
+        assert_eq!(app.capture_slot, Slot::Toggle);
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartPickCapture]);
+        assert!(app.capture.is_some());
+        assert_eq!(app.capture_slot, Slot::Pick);
+        let held = egui::Modifiers::default();
+        assert!(app.slot_row_view(Slot::Pick, held).unwrap().capturing);
+        assert!(!app.slot_row_view(Slot::Toggle, held).unwrap().capturing);
+        app.handle_config_actions(&ctx, vec![ConfigAction::CancelPickCapture]);
+        assert!(app.capture.is_none());
+    }
+
+    #[test]
+    fn a_captured_pick_chord_becomes_pending() {
+        let (mut app, ctx, _home) = both_app();
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartPickCapture]);
+        capture_frame_with(
+            &mut app,
+            &ctx,
+            vec![key_press(egui::Key::P, CTRL_ALT)],
+            CTRL_ALT,
+            Some(true),
+        );
+        assert!(app.capture.is_none());
+        assert_eq!(pending_pick(&app), Some(CTRL_ALT_P));
+        assert_eq!(pending_hotkey(&app), None);
+    }
+
+    #[test]
+    fn a_chord_equal_to_the_other_row_keeps_capturing_with_a_caption() {
+        use crate::overlay::chord::{DEFAULT, PICK_DEFAULT};
+        let (mut app, ctx, _home) = both_app();
+        // Pick row captures the show / hide chord (Ctrl+Shift+Z).
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartPickCapture]);
+        let shift_ctrl = egui::Modifiers {
+            ctrl: true,
+            shift: true,
+            command: true,
+            ..Default::default()
+        };
+        capture_frame_with(
+            &mut app,
+            &ctx,
+            vec![key_press(egui::Key::Z, shift_ctrl)],
+            shift_ctrl,
+            Some(true),
+        );
+        assert!(app.capture.is_some(), "still capturing");
+        assert_eq!(pending_pick(&app), None);
+        let view = app.slot_row_view(Slot::Pick, Default::default()).unwrap();
+        assert_eq!(view.caption, "Same as Show / hide");
+        assert_eq!(
+            view.caption_kind,
+            crate::overlay::config_view::HotkeyCaption::Rejected
+        );
+        // The mirror: the toggle row captures the pick chord (Ctrl+Shift+F).
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartHotkeyCapture]);
+        capture_frame_with(
+            &mut app,
+            &ctx,
+            vec![key_press(egui::Key::F, shift_ctrl)],
+            shift_ctrl,
+            Some(true),
+        );
+        assert!(app.capture.is_some());
+        assert_eq!(pending_hotkey(&app), None);
+        let view = app.slot_row_view(Slot::Toggle, Default::default()).unwrap();
+        assert_eq!(view.caption, "Same as Pick item");
+        let _ = (DEFAULT, PICK_DEFAULT);
+    }
+
+    #[test]
+    fn a_press_in_the_capturing_rows_own_button_does_not_cancel_but_the_other_does() {
+        let (mut app, ctx, _home) = both_app();
+        let toggle = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(100.0, 20.0));
+        let pick = egui::Rect::from_min_size(egui::pos2(10.0, 40.0), egui::vec2(100.0, 20.0));
+        app.config_ui.hotkey_button_rect = Some(toggle);
+        app.config_ui.pick_button_rect = Some(pick);
+        let press = |pos| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        };
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartPickCapture]);
+        capture_frame_with(
+            &mut app,
+            &ctx,
+            vec![press(pick.center())],
+            Default::default(),
+            Some(true),
+        );
+        assert!(app.capture.is_some(), "own button keeps the capture");
+        capture_frame_with(
+            &mut app,
+            &ctx,
+            vec![press(toggle.center())],
+            Default::default(),
+            Some(true),
+        );
+        assert!(app.capture.is_none(), "the other row's button cancels");
+    }
+
+    #[test]
+    fn a_live_chord_press_while_capturing_is_taken_as_that_chord() {
+        use crate::overlay::chord::{DEFAULT, PICK_DEFAULT};
+        let (mut app, ctx, _home) = both_app();
+        assert!(!app.capture_live_press(Slot::Pick), "no capture, no take");
+        // The pick row captures and its own live chord is pressed: no edit.
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartPickCapture]);
+        assert!(app.capture_live_press(Slot::Pick));
+        assert!(app.capture.is_none());
+        assert_eq!(pending_pick(&app), None);
+        // The toggle row captures and the pick chord is pressed: refused as a duplicate.
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartHotkeyCapture]);
+        assert!(app.capture_live_press(Slot::Pick));
+        assert!(app.capture.is_some());
+        assert_eq!(pending_hotkey(&app), None);
+        let view = app.slot_row_view(Slot::Toggle, Default::default()).unwrap();
+        assert_eq!(view.caption, "Same as Pick item");
+        // With a different pending pick chord, the old pick chord is free to take.
+        app.capture = None;
+        app.set_slot_chord(Slot::Pick, CTRL_ALT_P);
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartHotkeyCapture]);
+        assert!(app.capture_live_press(Slot::Pick));
+        assert!(app.capture.is_none());
+        assert_eq!(pending_hotkey(&app), Some(PICK_DEFAULT));
+        let _ = DEFAULT;
+    }
+
+    #[test]
+    fn the_capturing_rows_own_live_chord_is_refused_when_the_other_row_took_it() {
+        use crate::overlay::chord::{DEFAULT, PICK_DEFAULT};
+        let (mut app, ctx, _home) = both_app();
+        // Show / hide moves to Ctrl+Alt+P, so the pick row may take Ctrl+Shift+Z.
+        app.set_slot_chord(Slot::Toggle, CTRL_ALT_P);
+        app.set_slot_chord(Slot::Pick, DEFAULT);
+        assert_eq!(pending_pick(&app), Some(DEFAULT));
+        // The toggle row captures and its own live Ctrl+Shift+Z is pressed: refused.
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartHotkeyCapture]);
+        assert!(app.capture_live_press(Slot::Toggle));
+        assert!(app.capture.is_some(), "still capturing");
+        assert_eq!(pending_hotkey(&app), Some(CTRL_ALT_P));
+        let view = app.slot_row_view(Slot::Toggle, Default::default()).unwrap();
+        assert_eq!(view.caption, "Same as Pick item");
+        // The mirror on the pick row.
+        app.capture = None;
+        let (mut app, ctx, _home2) = both_app();
+        app.set_slot_chord(Slot::Pick, CTRL_ALT_P);
+        app.set_slot_chord(Slot::Toggle, PICK_DEFAULT);
+        app.handle_config_actions(&ctx, vec![ConfigAction::StartPickCapture]);
+        assert!(app.capture_live_press(Slot::Pick));
+        assert!(app.capture.is_some());
+        assert_eq!(pending_pick(&app), Some(CTRL_ALT_P));
+        let view = app.slot_row_view(Slot::Pick, Default::default()).unwrap();
+        assert_eq!(view.caption, "Same as Show / hide");
+    }
+
+    #[test]
+    fn a_pending_pick_chord_alone_marks_the_config_tab() {
+        let (mut app, _ctx, _home) = both_app();
+        app.set_slot_chord(Slot::Pick, CTRL_ALT_P);
+        let c = app.config.as_ref().unwrap();
+        assert!(c.chords_dirty() && !c.styles_dirty() && c.is_dirty());
     }
 
     #[test]

@@ -24,7 +24,7 @@
 //! the safe wrappers in `win.rs`. Tests drive everything through fake sinks.
 
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::apply::{self, ApplyOutcome};
 use super::win;
@@ -43,12 +43,14 @@ const PASTE_SETTLE_MS: u64 = 40;
 /// tuned in manual testing (RESEARCH assumption A8).
 const RESTORE_AFTER_MS: u64 = 120;
 
-/// The only keys the reload sequence ever presses. There is deliberately no Escape.
+/// The only keys the reload sequence ever presses (Enter, Ctrl+V), and the pick presses only
+/// Ctrl+C. There is deliberately no Escape and no Alt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     Enter,
     Ctrl,
     V,
+    C,
 }
 
 impl Key {
@@ -58,6 +60,7 @@ impl Key {
             Key::Enter => 0x0D,
             Key::Ctrl => 0x11,
             Key::V => 0x56,
+            Key::C => 0x43,
         }
     }
 }
@@ -87,6 +90,16 @@ pub enum Step {
     Wait(u64),
     /// Put the saved clipboard back.
     RestoreClipboard,
+    /// Pick: wait until the chord's modifiers and main key are released, polling every
+    /// `CHORD_UP_POLL_MS`; after `max_ms` the keys still down get a synthetic key-up, so the
+    /// user may keep holding the chord.
+    WaitChordUp { max_ms: u64 },
+    /// Pick: wait for the clipboard sequence to change from the baseline and the text to be item
+    /// text, polling every `poll_ms`, giving up after `max_ms`.
+    AwaitCopy { poll_ms: u64, max_ms: u64 },
+    /// Pick, after a failed copy: put the saved text back, only when there was saved text and nothing else wrote the
+    /// clipboard since the copy. Never clears the clipboard.
+    RestorePickClipboard,
 }
 
 /// Executes steps against the real system or a test double.
@@ -128,6 +141,150 @@ pub fn reload_steps() -> Vec<Step> {
         Step::Wait(RESTORE_AFTER_MS),
         Step::RestoreClipboard,
     ]
+}
+
+/// How long the pick waits for its chord to be released before releasing it itself, and how
+/// often it looks.
+pub const CHORD_UP_MAX_MS: u64 = 150;
+/// How long a synthetic key-up is given to reach the global key state.
+const RELEASE_SETTLE_MS: u64 = 30;
+const CHORD_UP_POLL_MS: u64 = 25;
+/// How often the pick looks at the clipboard sequence, and how long it waits for the copy.
+pub const COPY_POLL_MS: u64 = 48;
+pub const COPY_MAX_MS: u64 = 800;
+
+/// Pick failure reasons (mapped to messages by [`pick_failure`]).
+pub const CHORD_HELD: &str = "the pick keys were still down";
+pub const GAME_NOT_FOREGROUND: &str = "the game window did not take focus";
+pub const NOTHING_COPIED: &str = "nothing was copied";
+pub const NOT_AN_ITEM: &str = "the copied text is not an item";
+pub const PICK_WORKER_STOPPED: &str = "the pick worker stopped unexpectedly";
+
+/// The exact pick plan. The game is already in front when the chord is pressed, so there is no
+/// focus move, no Enter, no clipboard write and no wait: the copy is the only key group and it is
+/// exactly one Ctrl+C. A successful pick leaves the item text on the clipboard (the author's
+/// choice: it can be pasted elsewhere); only a failed copy puts the saved text back. A foreground check and an immediate modifier check
+/// sit right before it so an Alt held for ground labels can never make it Ctrl+Alt+C.
+pub fn pick_steps() -> Vec<Step> {
+    vec![
+        Step::WaitChordUp {
+            max_ms: CHORD_UP_MAX_MS,
+        },
+        Step::VerifyForeground,
+        Step::SaveClipboard,
+        Step::VerifyForeground,
+        Step::VerifyModifiersStillUp,
+        Step::Chord(Key::Ctrl, Key::C),
+        Step::AwaitCopy {
+            poll_ms: COPY_POLL_MS,
+            max_ms: COPY_MAX_MS,
+        },
+    ]
+}
+
+/// Like [`execute`] for the pick: the error-path restore is `RestorePickClipboard`, which never
+/// clears the clipboard. Runs each step at most once (no retry).
+pub fn execute_pick(sink: &mut dyn InputSink, steps: &[Step]) -> Result<(), String> {
+    let mut saved = false;
+    let mut restored = false;
+    for step in steps {
+        if *step == Step::RestorePickClipboard {
+            let _ = sink.run(step);
+            restored = true;
+            continue;
+        }
+        match sink.run(step) {
+            Ok(()) => {
+                if *step == Step::SaveClipboard {
+                    saved = true;
+                }
+            }
+            Err(e) => {
+                if saved && !restored {
+                    let _ = sink.run(&Step::RestorePickClipboard);
+                }
+                return Err(e);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether copied text is an item (English header on the raw CRLF text).
+pub fn is_item_text(text: &str) -> bool {
+    text.starts_with("Item Class:") || text.starts_with("Rarity: Gem")
+}
+
+/// What one look at the clipboard found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopyState {
+    /// The sequence has not changed: nothing was copied yet (stale text is never accepted).
+    Waiting,
+    /// A changed clipboard holding item text.
+    Item,
+    /// A changed clipboard that is not item text.
+    Other,
+}
+
+/// Classify the clipboard against the baseline sequence taken right after the save.
+pub fn classify_copy(baseline: u32, now: u32, text: Option<&str>) -> CopyState {
+    if now == baseline {
+        return CopyState::Waiting;
+    }
+    match text {
+        Some(t) if is_item_text(t) => CopyState::Item,
+        _ => CopyState::Other,
+    }
+}
+
+/// Classify one clipboard read bracketed by two sequence reads: `before` right before the text
+/// was read and `after` right after. The text is accepted only when the sequence did not move
+/// during the read, so the post-copy value the restore guard compares against (`after`) is the
+/// sequence of the text actually read, never a value from part-way through the game's write.
+/// A read the clipboard moved under is `Waiting` (poll again).
+pub fn classify_read(baseline: u32, before: u32, after: u32, text: Option<&str>) -> CopyState {
+    if before == baseline || after != before {
+        return CopyState::Waiting;
+    }
+    classify_copy(baseline, after, text)
+}
+
+/// The saved text to put back, only when there was saved text and the sequence still equals the
+/// post-copy value. Never asks for a clear.
+pub fn should_restore_pick<'a>(
+    saved: &'a Option<Option<String>>,
+    ours: Option<u32>,
+    now: u32,
+) -> Option<&'a str> {
+    match (saved, ours) {
+        (Some(Some(text)), Some(o)) if o == now => Some(text.as_str()),
+        _ => None,
+    }
+}
+
+/// Why a pick produced no item text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PickFailure {
+    NotInFront,
+    KeysHeld,
+    NothingCopied,
+    NotAnItem,
+    Failed(String),
+}
+
+/// Map a plan error text to a [`PickFailure`].
+pub fn pick_failure(err: &str) -> PickFailure {
+    if err == CHORD_HELD || err == MODIFIER_HELD {
+        PickFailure::KeysHeld
+    } else if err == GAME_NOT_FOREGROUND {
+        PickFailure::NotInFront
+    } else if err == NOTHING_COPIED {
+        PickFailure::NothingCopied
+    } else if err == NOT_AN_ITEM {
+        PickFailure::NotAnItem
+    } else {
+        PickFailure::Failed(err.to_string())
+    }
 }
 
 /// Run `steps` through `sink`, stopping at the first failed step. If the clipboard was saved and
@@ -288,6 +445,61 @@ impl ReloadSend {
     }
 }
 
+/// Owns the single in-flight pick worker and its result channel.
+#[derive(Debug, Default)]
+pub struct PickJob {
+    rx: Option<Receiver<Result<String, PickFailure>>>,
+}
+
+impl PickJob {
+    /// Start `work` on a worker thread, then call `notify` once the result is ready. Returns
+    /// `false` without running anything if a pick is already in flight.
+    pub fn start<W, N>(&mut self, work: W, notify: N) -> bool
+    where
+        W: FnOnce() -> Result<String, PickFailure> + Send + 'static,
+        N: FnOnce() + Send + 'static,
+    {
+        if self.is_running() {
+            return false;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            // A send failure means the app shut down; dropping the result is correct.
+            let _ = tx.send(work());
+            notify();
+        });
+        self.rx = Some(rx);
+        true
+    }
+
+    /// Whether a worker has not reported yet.
+    pub fn is_running(&self) -> bool {
+        self.rx.is_some()
+    }
+
+    /// Collect the result if it has landed; a dead worker yields `PICK_WORKER_STOPPED`.
+    pub fn poll(&mut self) -> Option<Result<String, PickFailure>> {
+        let rx = self.rx.as_ref()?;
+        match rx.try_recv() {
+            Ok(r) => {
+                self.rx = None;
+                Some(r)
+            }
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => {
+                self.rx = None;
+                Some(Err(PickFailure::Failed(PICK_WORKER_STOPPED.to_string())))
+            }
+        }
+    }
+}
+
+/// The pick worker body: run the plan and return the copied item text or a typed failure.
+pub fn run_pick(sink: &mut WinSink) -> Result<String, PickFailure> {
+    execute_pick(sink, &pick_steps()).map_err(|e| pick_failure(&e))?;
+    sink.take_captured().ok_or(PickFailure::NothingCopied)
+}
+
 /// How many times the modifier check polls, and how far apart.
 const MODIFIER_POLLS: u32 = 12;
 const MODIFIER_POLL_MS: u64 = 25;
@@ -316,6 +528,12 @@ pub struct WinSink {
     saved: Option<Option<String>>,
     /// The clipboard sequence number right after our write.
     ours: Option<u32>,
+    /// Pick only: the virtual-key code of the chord's main key, polled by `WaitChordUp`.
+    pick_key: Option<u16>,
+    /// Pick only: the clipboard sequence right after the save.
+    baseline: Option<u32>,
+    /// Pick only: the item text the copy produced.
+    captured: Option<String>,
 }
 
 impl WinSink {
@@ -328,7 +546,22 @@ impl WinSink {
             owner,
             saved: None,
             ours: None,
+            pick_key: None,
+            baseline: None,
+            captured: None,
         }
+    }
+
+    /// A sink for the pick plan; `pick_key_vk` is the pick chord's main key.
+    pub fn for_pick(game: win::GameWindow, owner: win::ClipboardOwner, pick_key_vk: u16) -> Self {
+        let mut sink = WinSink::new(game, owner);
+        sink.pick_key = Some(pick_key_vk);
+        sink
+    }
+
+    /// The item text the copy produced, once.
+    pub fn take_captured(&mut self) -> Option<String> {
+        self.captured.take()
     }
 }
 
@@ -340,7 +573,7 @@ impl InputSink for WinSink {
                 if win::game_is_foreground(&self.game) {
                     Ok(())
                 } else {
-                    Err("the game window did not take focus".to_string())
+                    Err(GAME_NOT_FOREGROUND.to_string())
                 }
             }
             Step::VerifyModifiersUp => {
@@ -363,6 +596,8 @@ impl InputSink for WinSink {
             }
             Step::SaveClipboard => {
                 self.saved = Some(win::read_clipboard_text(self.owner)?);
+                // Read after the text, so a change after this point is a copy.
+                self.baseline = Some(win::clipboard_sequence());
                 Ok(())
             }
             Step::SetClipboard(text) => {
@@ -374,6 +609,60 @@ impl InputSink for WinSink {
             Step::Chord(m, k) => win::send_chord(m.vk(), k.vk()),
             Step::Wait(ms) => {
                 std::thread::sleep(Duration::from_millis(*ms));
+                Ok(())
+            }
+            Step::WaitChordUp { max_ms } => {
+                // The user's own release is waited for briefly; a chord still held after that is
+                // released here (as Awakened PoE Trade and Exiled Exchange 2 do), so holding
+                // the keys a little longer still picks.
+                let start = Instant::now();
+                loop {
+                    let main_down = self.pick_key.is_some_and(|vk| win::keys_down(&[vk]));
+                    if !win::modifiers_held() && !main_down {
+                        return Ok(());
+                    }
+                    if start.elapsed() >= Duration::from_millis(*max_ms) {
+                        win::release_held_keys(self.pick_key)
+                            .map_err(|_| CHORD_HELD.to_string())?;
+                        std::thread::sleep(Duration::from_millis(RELEASE_SETTLE_MS));
+                        return Ok(());
+                    }
+                    std::thread::sleep(Duration::from_millis(CHORD_UP_POLL_MS));
+                }
+            }
+            Step::AwaitCopy { poll_ms, max_ms } => {
+                let baseline = self.baseline.unwrap_or_else(win::clipboard_sequence);
+                let start = Instant::now();
+                loop {
+                    let seq = win::clipboard_sequence();
+                    if seq != baseline {
+                        // A failed read keeps polling. The text is never logged.
+                        let text = win::read_clipboard_text(self.owner).ok().flatten();
+                        // Taken after the read: the post-copy value of the text just read.
+                        let after = win::clipboard_sequence();
+                        self.ours = Some(after);
+                        if classify_read(baseline, seq, after, text.as_deref()) == CopyState::Item {
+                            self.captured = text;
+                            return Ok(());
+                        }
+                    }
+                    if start.elapsed() >= Duration::from_millis(*max_ms) {
+                        let reason = if self.ours.is_none() {
+                            NOTHING_COPIED
+                        } else {
+                            NOT_AN_ITEM
+                        };
+                        return Err(reason.to_string());
+                    }
+                    std::thread::sleep(Duration::from_millis(*poll_ms));
+                }
+            }
+            Step::RestorePickClipboard => {
+                let saved = self.saved.take();
+                let ours = self.ours.take();
+                if let Some(text) = should_restore_pick(&saved, ours, win::clipboard_sequence()) {
+                    win::write_clipboard_text(self.owner, text).map_err(|e| e.message)?;
+                }
                 Ok(())
             }
             Step::RestoreClipboard => {
@@ -771,6 +1060,11 @@ mod tests {
     fn skip_reason_text() {
         assert_eq!(SkipReason::SettingOff.text(), apply::REASON_SETTING_OFF);
         assert_eq!(SkipReason::Busy.text(), apply::REASON_BUSY);
+        // A pick in flight is busy too, so the reason names neither.
+        assert_eq!(
+            SkipReason::Busy.text(),
+            "keys are already being sent to the game"
+        );
         assert_eq!(
             SkipReason::GameNotRunning.text(),
             apply::REASON_GAME_NOT_RUNNING
@@ -797,6 +1091,147 @@ mod tests {
             );
             assert_eq!(with_owner(None::<Decision<u8>>, owner), None);
         }
+    }
+
+    fn pick_calls(fail_at: usize) -> (Result<(), String>, Vec<Step>) {
+        let mut sink = FailingSink {
+            fail_at,
+            calls: vec![],
+        };
+        let r = execute_pick(&mut sink, &pick_steps());
+        (r, sink.calls)
+    }
+
+    #[test]
+    fn pick_plan_is_exact() {
+        assert_eq!(
+            pick_steps(),
+            vec![
+                Step::WaitChordUp { max_ms: 150 },
+                Step::VerifyForeground,
+                Step::SaveClipboard,
+                Step::VerifyForeground,
+                Step::VerifyModifiersStillUp,
+                Step::Chord(Key::Ctrl, Key::C),
+                Step::AwaitCopy {
+                    poll_ms: 48,
+                    max_ms: 800
+                },
+            ]
+        );
+        assert_eq!(Key::C.vk(), 0x43);
+    }
+
+    #[test]
+    fn pick_sends_exactly_one_ctrl_c() {
+        let mut sink = RecordingSink::default();
+        assert_eq!(execute_pick(&mut sink, &pick_steps()), Ok(()));
+        let chords: Vec<_> = sink
+            .calls
+            .iter()
+            .filter(|s| matches!(s, Step::Chord(..)))
+            .collect();
+        assert_eq!(chords, vec![&Step::Chord(Key::Ctrl, Key::C)]);
+        assert!(!sink.calls.iter().any(|s| matches!(
+            s,
+            Step::Tap(_)
+                | Step::SetClipboard(_)
+                | Step::FocusGame
+                | Step::Wait(_)
+                | Step::RestoreClipboard
+        )));
+    }
+
+    #[test]
+    fn pick_failures_stop_without_retry() {
+        let (r, calls) = pick_calls(0);
+        assert_eq!(r, Err("boom".into()));
+        assert_eq!(calls.len(), 1);
+        let (r, calls) = pick_calls(6);
+        assert_eq!(r, Err("boom".into()));
+        assert_eq!(calls.len(), 8);
+        assert_eq!(calls.last(), Some(&Step::RestorePickClipboard));
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|s| **s == Step::RestorePickClipboard)
+                .count(),
+            1
+        );
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|s| matches!(s, Step::Chord(..)))
+                .count(),
+            1
+        );
+        // A failure before the save restores nothing.
+        let (_, calls) = pick_calls(1);
+        assert!(!calls.contains(&Step::RestorePickClipboard));
+        // Success leaves the item on the clipboard: no restore.
+        let (r, calls) = pick_calls(7);
+        assert_eq!(r, Ok(()));
+        assert_eq!(calls.len(), 7);
+        assert!(!calls.contains(&Step::RestorePickClipboard));
+    }
+
+    #[test]
+    fn item_text_detection() {
+        assert!(is_item_text("Item Class: Rings\r\nRarity: Rare"));
+        assert!(is_item_text("Rarity: Gem\r\nx"));
+        assert!(!is_item_text("Objektklasse: Helme"));
+        assert!(!is_item_text(""));
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/item-text");
+        let mut seen = 0;
+        for e in std::fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.extension().is_none_or(|x| x != "txt") {
+                continue;
+            }
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            let text = std::fs::read_to_string(&path).unwrap();
+            if !name.starts_with("negative-") {
+                assert!(is_item_text(&text), "{name}");
+                seen += 1;
+            } else if name != "negative-truncated-header.txt" {
+                assert!(!is_item_text(&text), "{name}");
+            }
+        }
+        assert!(seen > 5);
+    }
+
+    #[test]
+    fn copy_classification() {
+        let item = Some("Item Class: Rings");
+        assert_eq!(classify_copy(7, 7, item), CopyState::Waiting);
+        assert_eq!(classify_copy(7, 9, item), CopyState::Item);
+        assert_eq!(classify_copy(7, 9, Some("hello")), CopyState::Other);
+        assert_eq!(classify_copy(7, 9, None), CopyState::Other);
+        // A read the clipboard moved under is not accepted; a stable one is.
+        assert_eq!(classify_read(7, 7, 7, item), CopyState::Waiting);
+        assert_eq!(classify_read(7, 8, 10, item), CopyState::Waiting);
+        assert_eq!(classify_read(7, 10, 10, item), CopyState::Item);
+        assert_eq!(classify_read(7, 10, 10, Some("hello")), CopyState::Other);
+    }
+
+    #[test]
+    fn pick_restore_guard() {
+        let saved = Some(Some("x".to_string()));
+        assert_eq!(should_restore_pick(&saved, Some(5), 5), Some("x"));
+        assert_eq!(should_restore_pick(&saved, Some(5), 6), None);
+        assert_eq!(should_restore_pick(&saved, None, 5), None);
+        assert_eq!(should_restore_pick(&Some(None), Some(5), 5), None);
+        assert_eq!(should_restore_pick(&None, Some(5), 5), None);
+    }
+
+    #[test]
+    fn pick_failure_mapping() {
+        assert_eq!(pick_failure(CHORD_HELD), PickFailure::KeysHeld);
+        assert_eq!(pick_failure(MODIFIER_HELD), PickFailure::KeysHeld);
+        assert_eq!(pick_failure(GAME_NOT_FOREGROUND), PickFailure::NotInFront);
+        assert_eq!(pick_failure(NOTHING_COPIED), PickFailure::NothingCopied);
+        assert_eq!(pick_failure(NOT_AN_ITEM), PickFailure::NotAnItem);
+        assert_eq!(pick_failure("zzz"), PickFailure::Failed("zzz".into()));
     }
 
     fn settle(r: &mut ReloadSend) -> Result<(), String> {
@@ -851,6 +1286,65 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         assert_eq!(notified.load(Ordering::SeqCst), 1);
+    }
+
+    fn settle_pick(j: &mut PickJob) -> Result<String, PickFailure> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if let Some(res) = j.poll() {
+                return res;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        panic!("pick worker never reported within 5s");
+    }
+
+    #[test]
+    fn pick_job_one_in_flight_notifies_once() {
+        let mut j = PickJob::default();
+        assert!(!j.is_running());
+        let (gate_tx, gate_rx) = std::sync::mpsc::channel::<()>();
+        let notified = Arc::new(AtomicUsize::new(0));
+        let n = notified.clone();
+        assert!(j.start(
+            move || {
+                let _ = gate_rx.recv();
+                Ok("Item Class: x".to_string())
+            },
+            move || {
+                n.fetch_add(1, Ordering::SeqCst);
+            }
+        ));
+        assert!(j.is_running());
+        let ran = Arc::new(AtomicBool::new(false));
+        let ran2 = ran.clone();
+        assert!(!j.start(
+            move || {
+                ran2.store(true, Ordering::SeqCst);
+                Ok(String::new())
+            },
+            || {}
+        ));
+        gate_tx.send(()).unwrap();
+        assert_eq!(settle_pick(&mut j), Ok("Item Class: x".to_string()));
+        assert!(!ran.load(Ordering::SeqCst));
+        assert!(!j.is_running());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while notified.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(notified.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn pick_job_panic_is_reported() {
+        let mut j = PickJob::default();
+        assert!(j.start(|| panic!("worker panic"), || {}));
+        assert_eq!(
+            settle_pick(&mut j),
+            Err(PickFailure::Failed(PICK_WORKER_STOPPED.to_string()))
+        );
+        assert!(!j.is_running());
     }
 
     #[test]

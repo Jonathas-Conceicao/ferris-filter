@@ -114,6 +114,10 @@ pub struct ConfigState {
     /// [`ConfigState::reloaded`], since the chord lives in neither file. Apply
     /// writes it into `ff-settings.json` (never styles/tiers), so it is not part of `styles_dirty`.
     hotkey_pending: Option<Chord>,
+    /// The pick item chord picked on the CONFIG tab and not yet applied; `None` = no edit.
+    /// Same rules as `hotkey_pending`; Apply saves it as `pick_hotkey` in `ff-settings.json`
+    /// in the same write as the show / hide chord.
+    pick_pending: Option<Chord>,
 }
 
 /// Read `path`, `None` when it does not exist. Errors read `<full path>: <reason>`.
@@ -190,6 +194,7 @@ impl ConfigState {
             ids_unpersisted,
             tiers_in_use: true,
             hotkey_pending: None,
+            pick_pending: None,
         };
         state.resync_buffers();
         Ok(state)
@@ -487,7 +492,10 @@ impl ConfigState {
         } else {
             0
         };
-        self.styles_dirty_count() + tiers + usize::from(self.hotkey_dirty())
+        self.styles_dirty_count()
+            + tiers
+            + usize::from(self.hotkey_dirty())
+            + usize::from(self.pick_hotkey_dirty())
     }
 
     /// The pending show / hide hotkey, if the CONFIG tab holds an unapplied chord edit.
@@ -511,13 +519,43 @@ impl ConfigState {
         self.hotkey_pending = None;
     }
 
-    /// A fresh load of the config files from `root` that keeps the pending hotkey edit of
-    /// `previous`: the chord is saved in `ff-settings.json`, not in `styles.json`
-    /// or `tiers.json`, so re-reading those must not drop it.
+    /// The pending pick item chord, if the CONFIG tab holds an unapplied edit of it.
+    pub fn pick_hotkey_pending(&self) -> Option<Chord> {
+        self.pick_pending
+    }
+
+    /// Picks `chord` as the pick item chord (see [`ConfigState::set_hotkey`]).
+    pub fn set_pick_hotkey(&mut self, chord: Chord, base: Option<Chord>) {
+        self.pick_pending = (Some(chord) != base).then_some(chord);
+    }
+
+    /// Whether a pick item chord edit is pending.
+    pub fn pick_hotkey_dirty(&self) -> bool {
+        self.pick_pending.is_some()
+    }
+
+    /// Drops the pending pick chord edit (Apply saved it).
+    pub fn clear_pick_hotkey(&mut self) {
+        self.pick_pending = None;
+    }
+
+    /// Whether either chord edit is pending.
+    pub fn chords_dirty(&self) -> bool {
+        self.hotkey_dirty() || self.pick_hotkey_dirty()
+    }
+
+    /// A fresh load of the config files from `root` that keeps the pending chord edits (show /
+    /// hide and pick item) of `previous`: the chords are saved in `ff-settings.json`, not in
+    /// `styles.json` or `tiers.json`, so re-reading those must not drop them.
     pub fn reloaded(root: &Path, previous: &Result<ConfigState, String>) -> Result<Self, String> {
         let pending = previous.as_ref().ok().and_then(ConfigState::hotkey_pending);
+        let pick = previous
+            .as_ref()
+            .ok()
+            .and_then(ConfigState::pick_hotkey_pending);
         let mut fresh = ConfigState::load(root)?;
         fresh.hotkey_pending = pending;
+        fresh.pick_pending = pick;
         Ok(fresh)
     }
 
@@ -798,6 +836,7 @@ impl ConfigState {
         self.styles = self.styles_applied.clone();
         self.tiers = self.tiers_applied.clone();
         self.hotkey_pending = None;
+        self.pick_pending = None;
         self.resync_buffers();
     }
 
@@ -807,6 +846,7 @@ impl ConfigState {
             RevertScope::Styles => {
                 self.styles = self.styles_applied.clone();
                 self.hotkey_pending = None;
+                self.pick_pending = None;
             }
             RevertScope::Tiers => {
                 self.tiers = self.tiers_applied.clone();
@@ -828,7 +868,11 @@ impl ConfigState {
     /// Edit count of one scope.
     pub fn scope_dirty_count(&self, scope: RevertScope) -> usize {
         match scope {
-            RevertScope::Styles => self.styles_dirty_count() + usize::from(self.hotkey_dirty()),
+            RevertScope::Styles => {
+                self.styles_dirty_count()
+                    + usize::from(self.hotkey_dirty())
+                    + usize::from(self.pick_hotkey_dirty())
+            }
             RevertScope::Tiers => self.tiers_dirty_count(),
         }
     }
@@ -1151,6 +1195,31 @@ mod tests {
         s.set_hotkey(CTRL_ALT_K, Some(DEFAULT));
         s.set_tiers_in_use(false);
         assert!(s.is_dirty() && s.can_apply());
+    }
+
+    #[test]
+    fn a_pending_pick_chord_counts_reverts_and_survives_a_reload() {
+        use crate::overlay::chord::{DEFAULT, PICK_DEFAULT};
+        let (d, mut s) = loaded();
+        let before = s.dirty_count();
+        s.set_pick_hotkey(CTRL_ALT_K, Some(PICK_DEFAULT));
+        assert_eq!(s.pick_hotkey_pending(), Some(CTRL_ALT_K));
+        assert!(s.pick_hotkey_dirty() && s.chords_dirty() && s.can_apply());
+        assert!(!s.hotkey_dirty());
+        assert_eq!(s.dirty_count(), before + 1);
+        s.set_hotkey(CTRL_ALT_K, Some(DEFAULT));
+        assert_eq!(s.scope_dirty_count(RevertScope::Styles), 2);
+        s.clear_hotkey();
+        let previous = Ok(s);
+        let mut fresh = ConfigState::reloaded(d.path(), &previous).unwrap();
+        assert_eq!(fresh.pick_hotkey_pending(), Some(CTRL_ALT_K));
+        fresh.revert_scope(RevertScope::Styles);
+        assert!(!fresh.chords_dirty());
+        fresh.set_pick_hotkey(CTRL_ALT_K, Some(PICK_DEFAULT));
+        fresh.revert();
+        assert!(!fresh.chords_dirty());
+        fresh.set_pick_hotkey(PICK_DEFAULT, Some(PICK_DEFAULT));
+        assert!(!fresh.pick_hotkey_dirty());
     }
 
     #[test]

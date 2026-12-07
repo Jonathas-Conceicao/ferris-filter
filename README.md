@@ -59,6 +59,9 @@ changes.
 
 - Run Path of Exile 2 in windowed or windowed-fullscreen mode; the
   overlay cannot draw over exclusive fullscreen.
+- FF starts in the system tray. When the game is running, a small
+  popup says so and names the key that opens the window; it fades
+  out on its own, or right-click it to close it.
 - `Ctrl+Shift+Z` shows or hides the window, only while the game or the
   overlay is the foreground window; you can pick another key in the
   Config tab's Overlay section. The close button only hides it;
@@ -67,6 +70,22 @@ changes.
 Your settings live in `%APPDATA%\FerrisFilter` (created on the first
 save): `styles.json`, `tiers.json`, `prices.json` and
 `ff-settings.json`.
+
+## Item Picker
+
+Hover an item in your inventory, stash or an item tooltip and press
+`Ctrl+Shift+F` (another key can be picked in the Config tab's Overlay
+section). FF opens a picker drawn like the game's item tooltip: click
+a line to change what the new rule matches (base, rarity, quality,
+sockets and so on; right-click steps back) and pick its style.
+**Confirm** adds a `Picked: <base>` rule at the top of the filter and
+runs **Apply**; **Cancel** drops it, and `Escape` hides the picker.
+An item already on your clipboard (copied earlier, or from another
+tool) opens the same way with `Ctrl+V` in the FF window.
+
+<p align="center">
+  <img src="docs/screenshots/item-picker.png" width="405" alt="The item picker">
+</p>
 
 ## Building
 
@@ -115,6 +134,9 @@ Gear Games in any way.
 - The UI art in `assets/poe2/` is extracted from Path of Exile 2 and
   belongs to Grinding Gear Games. It is used for a non-commercial fan
   tool and will be replaced if GGG objects.
+- The item icons (`item-icons.pack`, shipped beside `ff.exe`) are
+  extracted from Path of Exile 2 and belong to Grinding Gear Games,
+  on the same terms as the UI art.
 - The Fontin fonts (`assets/poe2/fonts/`) are by exljbris (Jos
   Buivenga) and ship with Path of Exile 2.
 - Ferris (the cool crab used all around) is the unofficial community

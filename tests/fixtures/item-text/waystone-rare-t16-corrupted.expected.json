@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Waystones",
+  "rarity": "Rare",
+  "name": "Ashen Threshold",
+  "base_line": "Waystone (Tier 16)",
+  "base_type": "Waystone",
+  "base_recovery": "waystone",
+  "item_level": 79,
+  "quality": null,
+  "rune_sockets": null,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": 16,
+  "corrupted": true,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

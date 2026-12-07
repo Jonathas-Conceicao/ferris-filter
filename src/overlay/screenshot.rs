@@ -3,8 +3,11 @@
 //! [--picker text|border|background|rule] [--dropdown sound] [--tier-text TIER=TEXT] [--stage-economy add|remove]
 //! [--leagues <names>|none|loading] [--league <name>] [--price-source live|fallback]
 //! [--update-state idle|checking|downloading|ready:<ver>:<YYYY-MM-DD>] [--hotkey <chord>]
-//! [--capture-hotkey]` renders the
-//! shell once, saves the frame as a PNG and exits.
+//! [--capture-hotkey] [--icon-gallery] [--pick-hotkey <chord>] [--capture-pick-hotkey]
+//! [--pick-item <file> [--pick-stage LINE=N]... [--pick-style <name>] [--pick-name <text>]
+//! [--pick-error <text>]] [--toast]` renders the
+//! shell once, saves the frame as a PNG and exits. `--toast` saves the start-up toast's composed
+//! plate instead (no window opens), with the show / hide chord `--hotkey` saves.
 //!
 //! The whole module is compiled out of release builds. The mode skips the single-instance guard,
 //! the hotkey and the tray, never applies, reloads or syncs, and refuses to run unless
@@ -17,6 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use super::shell::ShellTab;
+use crate::picker::entries::EntryId;
 
 /// The popups `--popup` can open.
 pub(crate) const POPUPS: [&str; 10] = [
@@ -115,6 +119,53 @@ pub(crate) struct ShotArgs {
     pub hotkey: Option<String>,
     /// Open the Config tab with the Show / hide overlay button capturing.
     pub capture_hotkey: bool,
+    /// Draw the item icon gallery (real icons next to the fallback) instead of the tab body.
+    pub icon_gallery: bool,
+    /// Save this raw text as `pick_hotkey`, like `hotkey`.
+    pub pick_hotkey: Option<String>,
+    /// Open the Config tab with the Pick item button capturing (not with `--capture-hotkey`).
+    pub capture_pick_hotkey: bool,
+    /// Open the item picker on this copied-item text file (a panel over the RULES tab).
+    pub pick_item: Option<PathBuf>,
+    /// Click this picker line `n` times after the picker opens (repeatable).
+    pub pick_stage: Vec<(PickTarget, usize)>,
+    /// Pick this style in the picker.
+    pub pick_style: Option<String>,
+    /// Type this name in the picker.
+    pub pick_name: Option<String>,
+    /// Show this `Not applied:`-style line in the picker.
+    pub pick_error: Option<String>,
+    /// Save the start-up toast's plate instead of a frame of the shell.
+    pub toast: bool,
+}
+
+/// What one `--pick-stage` click lands on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PickTarget {
+    /// A line (a cycle's next stage, a slider's toggle).
+    Entry(EntryId),
+    /// The Rarity operator.
+    RarityOp,
+    /// The Rarity value.
+    Rarity,
+}
+
+/// The line names `--pick-stage` accepts: the `EntryId` variants lower-cased, plus `rarityop`
+/// and `rarity`.
+fn target_from_arg(name: &str) -> Option<PickTarget> {
+    Some(PickTarget::Entry(match name {
+        "base" => EntryId::Base,
+        "quality" => EntryId::Quality,
+        "sockets" => EntryId::Sockets,
+        "stacksize" => EntryId::StackSize,
+        "unidentifiedtier" => EntryId::UnidentifiedTier,
+        "waystonetier" => EntryId::WaystoneTier,
+        "corrupted" => EntryId::Corrupted,
+        "defences" => EntryId::Defences,
+        "rarityop" => return Some(PickTarget::RarityOp),
+        "rarity" => return Some(PickTarget::Rarity),
+        _ => return None,
+    }))
 }
 
 /// Parses the arguments after the program name. `Ok(None)` when `--screenshot` is absent: a
@@ -147,6 +198,15 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> Result<Option<ShotArg
     let mut update_state = None;
     let mut hotkey = None;
     let mut capture_hotkey = false;
+    let mut icon_gallery = false;
+    let mut pick_hotkey = None;
+    let mut capture_pick_hotkey = false;
+    let mut pick_item = None;
+    let mut pick_stage = Vec::new();
+    let mut pick_style = None;
+    let mut pick_name = None;
+    let mut pick_error = None;
+    let mut toast = false;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let mut value = |name: &str| args.next().ok_or_else(|| format!("{name} needs a value"));
@@ -308,7 +368,43 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> Result<Option<ShotArg
                 hotkey = Some(v);
             }
             "--capture-hotkey" => capture_hotkey = true,
+            "--icon-gallery" => icon_gallery = true,
+            "--pick-hotkey" => {
+                let v = value("--pick-hotkey")?;
+                if v.trim().is_empty() {
+                    return Err("--pick-hotkey needs a key combination such as Ctrl+Alt+P".into());
+                }
+                pick_hotkey = Some(v);
+            }
+            "--capture-pick-hotkey" => capture_pick_hotkey = true,
+            "--pick-item" => pick_item = Some(PathBuf::from(value("--pick-item")?)),
+            "--pick-stage" => {
+                let v = value("--pick-stage")?;
+                let bad = || format!("--pick-stage needs LINE=N (e.g. base=2), got `{v}`");
+                let (name, n) = v.split_once('=').ok_or_else(bad)?;
+                let id = target_from_arg(name).ok_or_else(bad)?;
+                pick_stage.push((id, n.parse::<usize>().map_err(|_| bad())?));
+            }
+            "--pick-style" => pick_style = Some(value("--pick-style")?),
+            "--pick-name" => pick_name = Some(value("--pick-name")?),
+            "--pick-error" => pick_error = Some(value("--pick-error")?),
+            "--toast" => toast = true,
             other => return Err(format!("unknown argument `{other}`")),
+        }
+    }
+    if capture_hotkey && capture_pick_hotkey {
+        return Err("--capture-hotkey and --capture-pick-hotkey cannot be used together".into());
+    }
+    if pick_item.is_none() {
+        for (flag, set) in [
+            ("--pick-stage", !pick_stage.is_empty()),
+            ("--pick-style", pick_style.is_some()),
+            ("--pick-name", pick_name.is_some()),
+            ("--pick-error", pick_error.is_some()),
+        ] {
+            if set {
+                return Err(format!("{flag} needs --pick-item"));
+            }
         }
     }
     Ok(png.map(|png| ShotArgs {
@@ -334,7 +430,65 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> Result<Option<ShotArg
         update_state,
         hotkey,
         capture_hotkey,
+        icon_gallery,
+        pick_hotkey,
+        capture_pick_hotkey,
+        pick_item,
+        pick_stage,
+        pick_style,
+        pick_name,
+        pick_error,
+        toast,
     }))
+}
+
+/// Saves `--hotkey` / `--pick-hotkey` into the temp home's `ff-settings.json` (call only after
+/// [`guard_env`] succeeded), so the normal load path reads them.
+pub(crate) fn seed_chords(root: &Result<PathBuf, String>, shot: &ShotArgs) {
+    if shot.hotkey.is_none() && shot.pick_hotkey.is_none() {
+        return;
+    }
+    let Ok(dir) = root else {
+        return;
+    };
+    let path = crate::settings::path(dir);
+    let existing = std::fs::read(&path).ok();
+    match crate::settings::render_chords(
+        existing.as_deref(),
+        shot.hotkey.as_deref(),
+        shot.pick_hotkey.as_deref(),
+    ) {
+        Ok(bytes) => {
+            if let Err(e) = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&path, bytes))
+            {
+                eprintln!(
+                    "ff: --hotkey / --pick-hotkey: could not write {}: {e}",
+                    path.display()
+                );
+            }
+        }
+        Err(()) => eprintln!(
+            "ff: --hotkey / --pick-hotkey: {} is not a JSON object; left as it is",
+            path.display()
+        ),
+    }
+}
+
+/// `--toast`: composes the start-up toast for the chord a real launch would register (the saved
+/// one, else the default) at 100 % scale and saves it as a PNG with its transparency. Call only
+/// after [`guard_env`] succeeded.
+pub(crate) fn save_toast(shot: &ShotArgs) -> Result<(), String> {
+    let root = super::app::resolve_root();
+    seed_chords(&root, shot);
+    let chord = root
+        .as_ref()
+        .ok()
+        .and_then(|dir| crate::settings::load(dir).0.saved_hotkey())
+        .unwrap_or(super::chord::DEFAULT);
+    let text = super::toast::content(Some(&chord.to_string()));
+    let img = super::toast::compose(&text, 1.0).to_rgba_image();
+    img.save_with_format(&shot.png, image::ImageFormat::Png)
+        .map_err(|e| format!("cannot save {}: {e}", shot.png.display()))
 }
 
 /// `path` made absolute even when it does not exist yet: the nearest existing ancestor is
@@ -480,6 +634,82 @@ mod tests {
 
     fn p(args: &[&str]) -> Result<Option<ShotArgs>, String> {
         parse(args.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn pick_flags_parse() {
+        let a = p(&[
+            "--screenshot",
+            "a.png",
+            "--pick-item",
+            "x.txt",
+            "--pick-stage",
+            "base=2",
+            "--pick-stage",
+            "corrupted=1",
+            "--pick-stage",
+            "rarityop=3",
+            "--pick-stage",
+            "rarity=1",
+            "--pick-style",
+            "hidden",
+            "--pick-name",
+            "My rule",
+            "--pick-error",
+            "the filter changed on disk",
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(a.pick_item, Some(PathBuf::from("x.txt")));
+        assert_eq!(
+            a.pick_stage,
+            vec![
+                (PickTarget::Entry(EntryId::Base), 2),
+                (PickTarget::Entry(EntryId::Corrupted), 1),
+                (PickTarget::RarityOp, 3),
+                (PickTarget::Rarity, 1)
+            ]
+        );
+        assert_eq!(a.pick_style.as_deref(), Some("hidden"));
+        assert_eq!(a.pick_name.as_deref(), Some("My rule"));
+        assert_eq!(a.pick_error.as_deref(), Some("the filter changed on disk"));
+        let a = p(&["--screenshot", "a.png", "--picker", "text"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(a.picker.as_deref(), Some("text"));
+        assert!(a.pick_item.is_none());
+    }
+
+    #[test]
+    fn pick_flag_errors() {
+        let base = ["--screenshot", "a.png", "--pick-item", "x.txt"];
+        for bad in ["bogus=1", "base", "base=x", "itemlevel=1"] {
+            let mut v = base.to_vec();
+            v.extend(["--pick-stage", bad]);
+            let e = p(&v).unwrap_err();
+            assert!(e.contains("--pick-stage"), "{e}");
+        }
+        for flag in [
+            "--pick-item",
+            "--pick-stage",
+            "--pick-style",
+            "--pick-name",
+            "--pick-error",
+        ] {
+            let e = p(&["--screenshot", "a.png", flag]).unwrap_err();
+            assert!(e.contains(flag), "{e}");
+        }
+        for (flag, val) in [
+            ("--pick-stage", "base=1"),
+            ("--pick-style", "S"),
+            ("--pick-name", "n"),
+            ("--pick-error", "e"),
+        ] {
+            assert_eq!(
+                p(&["--screenshot", "a.png", flag, val]),
+                Err(format!("{flag} needs --pick-item"))
+            );
+        }
     }
 
     #[test]
@@ -657,6 +887,29 @@ mod tests {
     }
 
     #[test]
+    fn toast_flag_is_read() {
+        let a = p(&["--screenshot", "o.png", "--toast", "--hotkey", "Ctrl+Alt+K"])
+            .unwrap()
+            .unwrap();
+        assert!(a.toast);
+        assert_eq!(a.hotkey.as_deref(), Some("Ctrl+Alt+K"));
+        assert!(!p(&["--screenshot", "o.png"]).unwrap().unwrap().toast);
+        assert_eq!(p(&["--toast"]), Ok(None));
+    }
+
+    #[test]
+    fn icon_gallery_flag_is_read() {
+        let a = p(&["--screenshot", "o.png", "--icon-gallery"])
+            .unwrap()
+            .unwrap();
+        assert!(a.icon_gallery);
+        let b = p(&["--screenshot", "o.png"]).unwrap().unwrap();
+        assert!(!b.icon_gallery);
+        // Without --screenshot it is a normal launch, like every other screenshot-only flag.
+        assert_eq!(p(&["--icon-gallery"]), Ok(None));
+    }
+
+    #[test]
     fn hotkey_flags_are_read() {
         let a = p(&["--screenshot", "o.png", "--hotkey", "Ctrl+Alt+K"])
             .unwrap()
@@ -676,6 +929,30 @@ mod tests {
         let e = p(&["--screenshot", "o.png", "--hotkey"]).unwrap_err();
         assert!(e.contains("--hotkey"), "{e}");
         assert!(p(&["--screenshot", "o.png", "--hotkey", " "]).is_err());
+
+        let k = p(&["--screenshot", "o.png", "--pick-hotkey", "Ctrl+Alt+P"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(k.pick_hotkey.as_deref(), Some("Ctrl+Alt+P"));
+        assert!(!k.capture_pick_hotkey);
+        let c = p(&["--screenshot", "o.png", "--capture-pick-hotkey"])
+            .unwrap()
+            .unwrap();
+        assert!(c.capture_pick_hotkey && c.pick_hotkey.is_none());
+        assert!(p(&["--screenshot", "o.png", "--pick-hotkey", " "]).is_err());
+        assert!(p(&["--screenshot", "o.png", "--pick-hotkey"]).is_err());
+    }
+
+    #[test]
+    fn the_two_capture_flags_conflict() {
+        let e = p(&[
+            "--screenshot",
+            "o.png",
+            "--capture-hotkey",
+            "--capture-pick-hotkey",
+        ])
+        .unwrap_err();
+        assert!(e.contains("cannot be used together"), "{e}");
     }
 
     #[test]

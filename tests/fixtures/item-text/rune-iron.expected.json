@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: invented; class string unverified",
+  "flavour": "unknown",
+  "item_class": "Socketables",
+  "rarity": "Currency",
+  "name": "Iron Rune",
+  "base_line": null,
+  "base_type": "Iron Rune",
+  "base_recovery": "single-line",
+  "item_level": null,
+  "quality": null,
+  "rune_sockets": null,
+  "stack_size": 1,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

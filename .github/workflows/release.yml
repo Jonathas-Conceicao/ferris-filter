@@ -48,6 +48,9 @@ jobs:
         run: |
           bash installer/release-check.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT"
 
+      - name: Check the item icon files
+        run: bash installer/verify-icons.sh assets/poe2/items
+
       - name: Run the tests
         run: cargo test --locked
 

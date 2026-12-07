@@ -1,0 +1,10 @@
+Item Class: Socketables
+Rarity: Currency
+Iron Rune
+--------
+Stack Size: 1/10
+--------
+Place into an empty Rune Socket in a Weapon or Armour to apply its effect
+--------
+Martial Weapons: 20% increased Physical Damage
+Armour: +10 to Armour

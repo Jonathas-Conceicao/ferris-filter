@@ -10,6 +10,9 @@ Run ff.exe. There is nothing to install.
 - Ctrl+Shift+Z shows or hides the window while the game is in front
   (you can pick another key on the Config tab, Overlay section).
 - The window's close button only hides it. Use the tray icon's Quit to exit.
+- Keep item-icons.pack and ITEM-ICONS-NOTICE.txt next to ff.exe.
+  Without the pack item icons show as a plain frame and everything
+  else works the same.
 - Windows SmartScreen may warn about ff.exe because it is not code-signed:
   click "More info", then "Run anyway".
 

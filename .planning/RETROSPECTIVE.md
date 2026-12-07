@@ -356,6 +356,66 @@ exceptional-gear rules (uncorrupted, sockets >= 3 / >= 2, or quality >= 24) in a
 - Notable: 8 phases, 24 plans and 200 commits from roadmap to close in two calendar days
   (2026-10-23 → 2026-10-24); Phase 47's code review took three fix passes.
 
+## Milestone: v0.8.0 — Item Picker
+
+**Shipped:** 2026-12-07
+**Phases:** 6 (51-56) | **Plans:** 27 | **Commits:** 228
+
+### What Was Built
+
+- An English item-text parser and one data table of picker lines (`src/picker/entries.rs`) that
+  build a pending `Picked: <base>` rule.
+- The pick hotkey (`Ctrl+Shift+F`): one safe Ctrl+C to the game, refused when unsafe, with its own
+  keybind row on CONFIG.
+- `ff-art items`: 2,670 game icons in one 10.8 MB WebP pack beside `ff.exe`, the index built into
+  the exe, a fallback tile for unknown bases.
+- The picker window drawn like the game's item tooltip: icon, lines that cycle on click and back
+  on right-click, style picker, Confirm = Apply + in-game reload, Cancel byte-exact.
+- Ctrl+V in the overlay for item text copied elsewhere; tray start with a fading start-up toast.
+
+### What Worked
+
+- **A committed item-text corpus with oracles.** Every sample has a `.expected.json`; the parser,
+  the picker lines and the whole pick session were tested headless against it, so the UI phases
+  could change the look without re-checking the logic.
+- **The screenshot mode as the UI loop.** `--pick-item`, `--pick-stage` and friends rendered the
+  picker from a sample in seconds, so each round of the tooltip redesign could be shown to the
+  author without the game running.
+- **Spikes first.** Phase 51 settled the second window over the game and the ground-copy question
+  before any picker code was written.
+- **The data-driven entry table.** Dropping the Item level line and changing which lines always
+  show were one-row edits during UAT.
+
+### What Was Inefficient
+
+- **Several UAT feedback rounds on the picker's look.** Chips first, then the tooltip redesign
+  (55-07) and more review fixes; the target look was settled late.
+- **A commit landed before its tests were updated**, leaving the branch red until a follow-up.
+- **The Exiled Exchange 2 derived samples had to be replaced late** with the project's own
+  captures, and the credit dropped, after the corpus was built on them.
+- **Late scope during UAT** (tray start and toast, Ctrl+V paste, embedding the icon index) grew
+  Phase 55 to eight plans.
+
+### Patterns Established
+
+- Show the author a screenshot of a UI change before UAT, rendered through the real code path.
+- Test samples are the project's own captures, marked verified or reconstructed in the corpus
+  README.
+- Large game data ships as a file beside the exe; its small index is built in.
+
+### Key Lessons
+
+- Agree on the target look (a reference screenshot from the game) before building a new window.
+- Run the full test suite before every commit that changes behaviour, not only at plan end.
+- Check the licence of any third-party sample before building tests on it.
+
+### Cost Observations
+
+- Model mix: `balanced` profile, `yolo` gate mode; phases run autonomously with planner,
+  executor, reviewer and verifier agents; UAT rounds and close-out in the main session.
+- Notable: 6 phases, 27 plans and 228 commits from roadmap to close in two calendar days
+  (2026-12-06 → 2026-12-07).
+
 ## Cross-Milestone Trends
 
 | Milestone | Phases | Plans | Commits | LOC (cumulative) | Span |
@@ -368,6 +428,7 @@ exceptional-gear rules (uncorrupted, sockets >= 3 / >= 2, or quality >= 24) in a
 | v0.6 New PoE2-based Tool UI | 7 | 30 | 281 | ~70,900 | 3 days |
 | v0.7 Initial Public Release and Strictness Selector | 7 | 45 | 261 | ~82,800 | 2 days |
 | v0.7.2 Small UI Improvements | 8 | 24 | 200 | ~92,100 | 2 days |
+| v0.8.0 Item Picker | 6 | 27 | 228 | ~108,500 | 2 days |
 
 **Trend — phases are getting smaller and cheaper.** Plans per phase fell from 3.5 (v0.1) to 2.3
 (v0.2) to 1.7 (v0.3) as the declarative rule model absorbed work that used to require code. v0.3's

@@ -95,8 +95,13 @@ pub enum ConfigAction {
     StartHotkeyCapture,
     /// The keybind button was clicked again while capturing: stop without an edit.
     CancelHotkeyCapture,
-    /// The reset button beside the keybind button: Ctrl+Shift+Z as the pending chord.
+    /// The reset button beside the keybind button: Ctrl+Shift+Z (and Ctrl+Shift+F when the Pick
+    /// item row exists) as the pending chords.
     ResetHotkey,
+    /// The Pick item keybind button was clicked: capture the next key combination for it.
+    StartPickCapture,
+    /// The Pick item keybind button was clicked again while capturing: stop without an edit.
+    CancelPickCapture,
 }
 
 /// How the keybind button's caption reads (its colour).
@@ -127,6 +132,8 @@ const HOTKEY_TIP: &str =
 const HOTKEY_CAPTURE_TIP: &str =
     "Hold Ctrl, Shift or Alt and press a key. F1-F24 work alone. Esc cancels.";
 const HOTKEY_RESET_TIP: &str = "Reset to Ctrl+Shift+Z";
+const HOTKEYS_RESET_TIP: &str = "Reset to Ctrl+Shift+Z and Ctrl+Shift+F";
+const PICK_TIP: &str = "System-wide while FerrisFilter runs, so other apps lose this chord. Click, then press a new combination.";
 /// Hover text of a greyed Reset to defaults button on a section heading.
 const AT_DEFAULTS_TIP: &str = "Already at the defaults.";
 
@@ -166,6 +173,8 @@ pub struct ConfigUi {
     pub hotkey_button_rect: Option<egui::Rect>,
     /// The Overlay heading's Reset to defaults button as last drawn.
     pub hotkey_reset_rect: Option<egui::Rect>,
+    /// The Pick item keybind button's rect as last drawn.
+    pub pick_button_rect: Option<egui::Rect>,
 }
 
 /// A drag of a custom style row. `handle` is the egui id captured at `drag_started` (the row's
@@ -282,6 +291,8 @@ pub struct ConfigViewCtx<'a> {
     pub skin: Option<&'a crate::skin::Skin>,
     /// The Overlay section's Show / hide overlay row; `None` hides the section.
     pub hotkey: Option<HotkeyRowView>,
+    /// The Pick item row; `None` when the runtime has no pick slot (only the first row draws).
+    pub pick_hotkey: Option<HotkeyRowView>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -439,8 +450,8 @@ fn heading_reset_button(
     r.on_hover_text(tip).on_disabled_hover_text(tip)
 }
 
-/// The Overlay section: one Show / hide overlay row with the game's keybind button, and the
-/// Reset to defaults button on the heading. Every explanation is a tooltip.
+/// The Overlay section: the Show / hide overlay row and the Pick item row, each with the game's
+/// keybind button, and the Reset to defaults button on the heading. Every explanation is a tooltip.
 fn show_overlay(
     ui: &mut egui::Ui,
     cfg: &mut ConfigUi,
@@ -451,10 +462,17 @@ fn show_overlay(
     let Some(view) = ctx.hotkey.as_ref() else {
         return;
     };
-    // A single chord, one pending edit that Revert undoes: no confirmation popup.
-    let reset = heading_reset_button(ui, heading, view.reset_enabled, HOTKEY_RESET_TIP);
+    let pick = ctx.pick_hotkey.as_ref();
+    // Pending chords, one revertible edit: no confirmation popup.
+    let enabled = view.reset_enabled || pick.is_some_and(|p| p.reset_enabled);
+    let tip = if pick.is_some() {
+        HOTKEYS_RESET_TIP
+    } else {
+        HOTKEY_RESET_TIP
+    };
+    let reset = heading_reset_button(ui, heading, enabled, tip);
     cfg.hotkey_reset_rect = Some(reset.rect);
-    if view.reset_enabled && reset.clicked() {
+    if enabled && reset.clicked() {
         actions.push(ConfigAction::ResetHotkey);
     }
     egui::Frame::new()
@@ -462,47 +480,88 @@ fn show_overlay(
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            crate::skin::widgets::ff_row(ui, 0, "Show / hide overlay", |ui| {
-                ui.spacing_mut().item_spacing.x = crate::skin::widgets::FIELD_GAP;
-                let colour = match view.caption_kind {
-                    HotkeyCaption::Rest => pal::VALUE,
-                    HotkeyCaption::Capturing => pal::HEADING,
-                    HotkeyCaption::Rejected => pal::WARN,
-                };
-                let label = format!("Show / hide overlay: {}", view.chord_text);
-                // The button takes the whole control column, its right edge on the rows above.
-                let width = ui.available_width();
-                let button = match ctx.skin {
-                    Some(skin) => crate::skin::widgets::ff_keybind_button(
-                        ui,
-                        skin,
-                        &label,
-                        &view.caption,
-                        colour,
-                        width,
-                        view.capturing,
-                        true,
+            let rect = keybind_row(
+                ui,
+                ctx,
+                "Show / hide overlay",
+                view,
+                HOTKEY_TIP,
+                (
+                    ConfigAction::StartHotkeyCapture,
+                    ConfigAction::CancelHotkeyCapture,
+                ),
+                actions,
+            );
+            cfg.hotkey_button_rect = Some(rect);
+            if let Some(pick) = pick {
+                let rect = keybind_row(
+                    ui,
+                    ctx,
+                    "Pick item",
+                    pick,
+                    PICK_TIP,
+                    (
+                        ConfigAction::StartPickCapture,
+                        ConfigAction::CancelPickCapture,
                     ),
-                    None => ui.add_sized(
-                        vec2(width, crate::skin::widgets::KEYBIND_HEIGHT),
-                        small_button(&view.caption),
-                    ),
-                };
-                cfg.hotkey_button_rect = Some(button.rect);
-                let tip = if view.capturing {
-                    HOTKEY_CAPTURE_TIP
-                } else {
-                    HOTKEY_TIP
-                };
-                if button.on_hover_text(tip).clicked() {
-                    actions.push(if view.capturing {
-                        ConfigAction::CancelHotkeyCapture
-                    } else {
-                        ConfigAction::StartHotkeyCapture
-                    });
-                }
-            });
+                    actions,
+                );
+                cfg.pick_button_rect = Some(rect);
+            } else {
+                // No row drawn: a click there must not count as one on the button.
+                cfg.pick_button_rect = None;
+            }
         });
+}
+
+/// One keybind row of the Overlay section; returns the button's rect.
+fn keybind_row(
+    ui: &mut egui::Ui,
+    ctx: &ConfigViewCtx,
+    name: &str,
+    view: &HotkeyRowView,
+    rest_tip: &str,
+    (start, cancel): (ConfigAction, ConfigAction),
+    actions: &mut Vec<ConfigAction>,
+) -> egui::Rect {
+    crate::skin::widgets::ff_row(ui, 0, name, |ui| {
+        ui.spacing_mut().item_spacing.x = crate::skin::widgets::FIELD_GAP;
+        let colour = match view.caption_kind {
+            HotkeyCaption::Rest => pal::VALUE,
+            HotkeyCaption::Capturing => pal::HEADING,
+            HotkeyCaption::Rejected => pal::WARN,
+        };
+        let label = format!("{name}: {}", view.chord_text);
+        // The button takes the whole control column, its right edge on the rows above.
+        let width = ui.available_width();
+        let button = match ctx.skin {
+            Some(skin) => crate::skin::widgets::ff_keybind_button(
+                ui,
+                skin,
+                &label,
+                &view.caption,
+                colour,
+                width,
+                view.capturing,
+                true,
+            ),
+            None => ui.add_sized(
+                vec2(width, crate::skin::widgets::KEYBIND_HEIGHT),
+                small_button(&view.caption),
+            ),
+        };
+        let rect = button.rect;
+        let tip = if view.capturing {
+            HOTKEY_CAPTURE_TIP
+        } else {
+            rest_tip
+        };
+        if button.on_hover_text(tip).clicked() {
+            actions.push(if view.capturing { cancel } else { start });
+        }
+        rect
+    })
+    .inner
 }
 
 fn show_filter(
@@ -1699,6 +1758,7 @@ mod tests {
             can_auto_detect: true,
             skin: None,
             hotkey: None,
+            pick_hotkey: None,
         }
     }
 
@@ -1812,11 +1872,119 @@ mod tests {
         assert!(found.is_empty(), "{found:?}");
     }
 
+    /// Draws both rows and clicks at the centre of the Pick item button (or the heading reset).
+    fn click_pick_row(view: HotkeyRowView, reset_target: bool) -> (Vec<ConfigAction>, ConfigUi) {
+        let (_d, state) = loaded();
+        let users = HashMap::new();
+        let refs = BTreeSet::new();
+        let filters = vec!["dynamic.filter".to_string()];
+        let (ctx, input) = headless();
+        let skin = crate::skin::textures::load_light(&ctx);
+        let mut vctx = view_ctx(Some(filters.as_slice()), &users, &refs);
+        vctx.skin = Some(&skin);
+        vctx.hotkey = Some(rest_row("Ctrl+Shift+Z", false));
+        vctx.pick_hotkey = Some(view);
+        let mut cfg = ConfigUi::default();
+        let mut found = Vec::new();
+        ctx.run_ui(input, |ui| {
+            found.extend(show_sections(ui, &state, &mut cfg, &vctx));
+        })
+        .drop_without_applying_deltas();
+        let rect = if reset_target {
+            cfg.hotkey_reset_rect.unwrap()
+        } else {
+            cfg.pick_button_rect.expect("the pick rect is remembered")
+        };
+        let pos = rect.center();
+        let frame = |events: Vec<egui::Event>| egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(460.0, 700.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        for events in [
+            vec![egui::Event::PointerMoved(pos)],
+            vec![button(true), button(false)],
+        ] {
+            ctx.run_ui(frame(events), |ui| {
+                found.extend(show_sections(ui, &state, &mut cfg, &vctx));
+            })
+            .drop_without_applying_deltas();
+        }
+        (found, cfg)
+    }
+
+    #[test]
+    fn pick_row_is_a_second_keybind_below_the_first() {
+        let (found, cfg) = click_pick_row(rest_row("Ctrl+Shift+F", false), false);
+        assert_eq!(found, vec![ConfigAction::StartPickCapture]);
+        let first = cfg.hotkey_button_rect.unwrap();
+        let second = cfg.pick_button_rect.unwrap();
+        assert!(second.min.y >= first.max.y, "{first:?} {second:?}");
+        assert!((second.max.x - first.max.x).abs() < 0.5);
+    }
+
+    #[test]
+    fn pick_button_click_while_capturing_cancels() {
+        let row = HotkeyRowView {
+            caption: "Press a key…".to_string(),
+            caption_kind: HotkeyCaption::Capturing,
+            capturing: true,
+            ..rest_row("Ctrl+Shift+F", false)
+        };
+        let (found, _) = click_pick_row(row, false);
+        assert_eq!(found, vec![ConfigAction::CancelPickCapture]);
+    }
+
+    #[test]
+    fn heading_reset_is_live_when_only_the_pick_row_can_reset() {
+        let (found, _) = click_pick_row(rest_row("Ctrl+Alt+P", true), true);
+        assert_eq!(found, vec![ConfigAction::ResetHotkey]);
+        let (found, _) = click_pick_row(rest_row("Ctrl+Shift+F", false), true);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn a_frame_without_the_pick_row_forgets_its_rect() {
+        let (_d, state) = loaded();
+        let users = HashMap::new();
+        let refs = BTreeSet::new();
+        let filters = vec!["dynamic.filter".to_string()];
+        let (ctx, input) = headless();
+        let skin = crate::skin::textures::load_light(&ctx);
+        let mut vctx = view_ctx(Some(filters.as_slice()), &users, &refs);
+        vctx.skin = Some(&skin);
+        vctx.hotkey = Some(rest_row("Ctrl+Shift+Z", false));
+        vctx.pick_hotkey = None;
+        let mut cfg = ConfigUi {
+            pick_button_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(1.0, 1.0),
+                vec2(10.0, 10.0),
+            )),
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| {
+            let _ = show_sections(ui, &state, &mut cfg, &vctx);
+        })
+        .drop_without_applying_deltas();
+        assert!(cfg.hotkey_button_rect.is_some());
+        assert!(cfg.pick_button_rect.is_none());
+    }
+
     #[test]
     fn no_hotkey_row_means_no_overlay_section() {
         let (found, cfg) = click_hotkey_row(None, |r, _| r.center());
         assert!(cfg.hotkey_button_rect.is_none());
         assert!(cfg.hotkey_reset_rect.is_none());
+        assert!(cfg.pick_button_rect.is_none());
         assert!(found.is_empty());
     }
 

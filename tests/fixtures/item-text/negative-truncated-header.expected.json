@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: negative sample, not a PoE2 item copy",
+  "flavour": "unknown",
+  "item_class": null,
+  "rarity": null,
+  "name": null,
+  "base_line": null,
+  "base_type": null,
+  "base_recovery": null,
+  "item_level": null,
+  "quality": null,
+  "rune_sockets": null,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": "truncated"
+}

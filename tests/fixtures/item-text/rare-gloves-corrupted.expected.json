@@ -1,0 +1,22 @@
+{
+  "provenance": "verified",
+  "source": "author: in-game capture, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Gloves",
+  "rarity": "Rare",
+  "name": "Rift Grip",
+  "base_line": "Pauascale Gloves",
+  "base_type": "Pauascale Gloves",
+  "base_recovery": "second-line",
+  "item_level": 71,
+  "quality": 20,
+  "rune_sockets": 1,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": true,
+  "gem_level": null,
+  "defences": "Full ES",
+  "refused": null
+}

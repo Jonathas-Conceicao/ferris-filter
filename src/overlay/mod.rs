@@ -22,9 +22,12 @@ pub mod economy;
 pub(crate) mod folder_dialog;
 pub mod grammar;
 pub mod hotkey;
+#[cfg(debug_assertions)]
+pub(crate) mod icon_gallery;
 pub mod instance;
 pub mod layout;
 pub(crate) mod leagues;
+pub(crate) mod picker_view;
 pub mod rule_list;
 pub mod rules;
 #[cfg(debug_assertions)]
@@ -35,6 +38,7 @@ pub mod strictness;
 pub mod style_detect;
 pub mod style_lines;
 pub mod text_entry;
+pub mod toast;
 pub mod tray;
 pub(crate) mod update_job;
 pub mod virtual_list;
@@ -90,20 +94,25 @@ pub fn launch() -> eframe::Result<()> {
     // Ctrl+Shift+Z with a warning. Only an unresolvable FerrisFilter folder means no saved chord;
     // a warning about another key never discards a valid one. Nothing is written. The manager is
     // kept even when registration fails, so a later Apply can still register a chord.
-    let saved = app::resolve_root()
+    // The pick chord (`pick_hotkey`, default Ctrl+Shift+F) is registered the same way, by the
+    // same registrar.
+    let settings = app::resolve_root()
         .ok()
-        .and_then(|root| crate::settings::load(&root).0.saved_hotkey());
+        .map(|root| crate::settings::load(&root).0);
+    let saved = settings.as_ref().and_then(|s| s.saved_hotkey());
+    let saved_pick = settings.as_ref().and_then(|s| s.saved_pick_hotkey());
     let registrar = global_hotkey::GlobalHotKeyManager::new()
         .ok()
         .map(|m| Box::new(m) as Box<dyn hotkey::HotkeyRegistrar>);
-    let (hotkey, hotkey_warning) = hotkey::HotkeyRuntime::startup(registrar, saved);
+    let (hotkey, hotkey_warning) =
+        hotkey::HotkeyRuntime::startup_both(registrar, saved, saved_pick);
 
     // Surface a registration failure through the tray (D-10): both the
     // tooltip and a disabled menu line name the chord and the reason, so the
     // failure is visible with no console open.
     let tray = tray::build(&hotkey.tooltip(), hotkey.failure_line().as_deref())
         .expect("failed to build the system tray icon");
-    let options = native_options();
+    let options = native_options(true);
 
     let pending_install =
         std::sync::Arc::new(std::sync::Mutex::new(None::<crate::update::ReadyUpdate>));
@@ -143,13 +152,20 @@ pub fn launch() -> eframe::Result<()> {
 /// The window: opaque, undecorated, always-on-top, fixed at the shell width (660pt) and docked
 /// by `win::dock_left` once its handle exists.
 ///
+/// `start_hidden` (every launch but the screenshot mode) starts the overlay in the tray. The
+/// builder asks for an invisible window, but eframe creates the root hidden and shows it itself
+/// once the first frame is painted, whatever the builder says. So the window is also created far
+/// off-screen: that show is never seen, the app conceals it on the next frame and only then docks
+/// it (`OverlayApp::start_hidden`). The show is not activating (`with_active(false)`), so the
+/// game keeps focus.
+///
 /// Deliberately NOT configured (D-13, dodging documented egui/eframe Windows overlay defects by
 /// omission -- see 13-RESEARCH.md "Anti-Patterns to Avoid"):
 ///   - transparency        -- egui #4451 / #4446
 ///   - mouse click-through -- egui #2537
 ///   - exclusive fullscreen -- egui #4091
-fn native_options() -> eframe::NativeOptions {
-    let viewport = egui::ViewportBuilder::default()
+fn native_options(start_hidden: bool) -> eframe::NativeOptions {
+    let mut viewport = egui::ViewportBuilder::default()
         .with_title("FerrisFilter")
         .with_always_on_top()
         .with_decorations(false)
@@ -157,11 +173,19 @@ fn native_options() -> eframe::NativeOptions {
         .with_resizable(false)
         .with_taskbar(false)
         .with_active(false);
+    if start_hidden {
+        viewport = viewport
+            .with_visible(false)
+            .with_position([OFF_SCREEN, OFF_SCREEN]);
+    }
     eframe::NativeOptions {
         viewport,
         ..Default::default()
     }
 }
+
+/// Where a window that starts in the tray is created, in points: far outside any monitor.
+const OFF_SCREEN: f32 = -16000.0;
 
 /// The debug screenshot mode: refuses unless the environment is a temp copy, then runs the shell
 /// with an inert tray and no instance guard or hotkey until the frame is saved.
@@ -172,9 +196,15 @@ fn run_screenshot(shot: screenshot::ShotArgs) -> eframe::Result<()> {
         eprintln!("ff: {message}");
         return Ok(());
     }
+    if shot.toast {
+        if let Err(message) = screenshot::save_toast(&shot) {
+            eprintln!("ff: {message}");
+        }
+        return Ok(());
+    }
     eframe::run_native(
         "ferrisfilter-screenshot",
-        native_options(),
+        native_options(false),
         Box::new(move |cc| {
             let skin = crate::skin::install(&cc.egui_ctx);
             Ok(Box::new(app::OverlayApp::new_screenshot(skin, shot)))

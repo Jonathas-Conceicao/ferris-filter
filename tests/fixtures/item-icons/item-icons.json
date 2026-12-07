@@ -1,0 +1,98 @@
+{
+  "format": 1,
+  "build_id": "a27eea81196ee283",
+  "px_per_cell": 64,
+  "quality": 100,
+  "schema_created": null,
+  "icon_count": 3,
+  "classes": [
+    {
+      "name": "Stackable Currency",
+      "cells": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "Wands",
+      "cells": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "Body Armours",
+      "cells": [
+        2,
+        2
+      ]
+    },
+    {
+      "name": "Waystones",
+      "cells": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "Uncut Skill Gems",
+      "cells": [
+        1,
+        1
+      ]
+    }
+  ],
+  "bases": [
+    {
+      "name": "Test Orb",
+      "id": "test-orb",
+      "icon": 0,
+      "class": 0,
+      "cells": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "Test Wand",
+      "id": "test-wand",
+      "icon": 1,
+      "class": 1,
+      "cells": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "Test Plate",
+      "id": "test-plate",
+      "icon": 2,
+      "class": 2,
+      "cells": [
+        2,
+        2
+      ],
+      "def": 1
+    },
+    {
+      "name": "Waystone (Tier 1)",
+      "id": "waystone-(tier-1)",
+      "icon": 0,
+      "class": 3,
+      "cells": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "Uncut Skill Gem",
+      "id": "uncut-skill-gem",
+      "icon": 0,
+      "class": 4,
+      "cells": [
+        1,
+        1
+      ]
+    }
+  ]
+}

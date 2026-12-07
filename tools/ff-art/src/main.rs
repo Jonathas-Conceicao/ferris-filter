@@ -17,6 +17,13 @@ use image::{GenericImageView, RgbaImage};
 use poe_data_tools::fs::{FS, FileSystem};
 use serde::Deserialize;
 
+mod items;
+
+/// The shared item icon pack format (one source of truth with the `ff` loader).
+#[path = "../../../src/item_icons/format.rs"]
+#[allow(dead_code)]
+mod icon_format;
+
 const DEFAULT_GAME: &str = r"C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2";
 
 #[derive(Parser)]
@@ -42,6 +49,9 @@ enum Cmd {
     /// Convert every .dds whose path contains PATTERN to a PNG under DIR (for exploring; DIR
     /// should be a scratch folder, never the repo).
     Dump { pattern: String, dir: PathBuf },
+    /// Copy every file whose path contains PATTERN to DIR byte for byte (any type: .datc64
+    /// tables, .ui layouts, ...), for exploring; DIR should be a scratch folder.
+    Raw { pattern: String, dir: PathBuf },
     /// Render the Ferris background and the orange ABOUT Ferris (no game install needed).
     Ferris,
     /// Render the multi-size Ferris exe/installer icon (no game install needed).
@@ -69,6 +79,22 @@ enum Cmd {
         /// Cell size in pixels.
         #[arg(long, default_value_t = 160)]
         cell: u32,
+    },
+    /// Extract every named base type's inventory icon into assets/poe2/items/ (needs the network
+    /// for the dat-schema unless --schema is given).
+    Items {
+        /// Output folder (default: <root>/assets/poe2/items).
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Folder for the contact sheets (default: <temp>/ff-art-items).
+        #[arg(long)]
+        sheet_dir: Option<PathBuf>,
+        /// A local dat-schema `schema.min.json` instead of fetching the latest one.
+        #[arg(long)]
+        schema: Option<PathBuf>,
+        /// Allow a drop of more than 10% against the previous index (the floors still apply).
+        #[arg(long)]
+        accept_drop: bool,
     },
 }
 
@@ -217,9 +243,31 @@ fn main() -> Result<()> {
             let fs = open_game(&cli.game)?;
             dump(&fs, &pattern, &dir)
         }
+        Cmd::Raw { pattern, dir } => {
+            let fs = open_game(&cli.game)?;
+            raw(&fs, &pattern, &dir)
+        }
         Cmd::Ferris => {
             ferris(&manifest, &root)?;
             ferris_about(&manifest, &root)
+        }
+        Cmd::Items {
+            out,
+            sheet_dir,
+            schema,
+            accept_drop,
+        } => {
+            let mut fs = open_game(&cli.game)?;
+            items::run(
+                &mut fs,
+                &root,
+                items::ItemsOpts {
+                    out,
+                    sheet_dir,
+                    schema,
+                    accept_drop,
+                },
+            )
         }
         Cmd::Icon => ferris_icon(&manifest, &root),
         Cmd::Sheet { list, out, cell } => sheet(&list, &out, cell),
@@ -271,13 +319,13 @@ fn main() -> Result<()> {
     }
 }
 
-fn open_game(game: &Path) -> Result<FS> {
+pub(crate) fn open_game(game: &Path) -> Result<FS> {
     image_extras::register();
     FS::from_steam(game.to_path_buf())
         .map_err(|e| anyhow::anyhow!("opening the game install {}: {e:?}", game.display()))
 }
 
-fn read_dds(fs: &FS, path: &str) -> Result<image::DynamicImage> {
+pub(crate) fn read_dds(fs: &FS, path: &str) -> Result<image::DynamicImage> {
     let bytes = fs
         .read(path)
         .map_err(|e| anyhow::anyhow!("reading {path}: {e:?}"))?;
@@ -476,6 +524,26 @@ fn dump(fs: &FS, pattern: &str, dir: &Path) -> Result<()> {
                 println!("{}x{} {path}", img.width(), img.height());
             }
             Err(e) => eprintln!("skip {path}: {e:#}"),
+        }
+    }
+    Ok(())
+}
+
+fn raw(fs: &FS, pattern: &str, dir: &Path) -> Result<()> {
+    let p = pattern.to_lowercase();
+    let paths: Vec<String> = fs
+        .list()
+        .filter(|f| f.to_lowercase().contains(&p))
+        .collect();
+    for path in &paths {
+        match fs.read(path) {
+            Ok(bytes) => {
+                let out = dir.join(path);
+                std::fs::create_dir_all(out.parent().unwrap())?;
+                std::fs::write(&out, &bytes)?;
+                println!("{} {path}", bytes.len());
+            }
+            Err(e) => eprintln!("skip {path}: {e:?}"),
         }
     }
     Ok(())
@@ -704,7 +772,7 @@ fn sheet(list: &Path, out: &Path, cell: u32) -> Result<()> {
 }
 
 /// Writes a PNG with the strongest compression the encoder offers (the files are committed).
-fn save_png(img: &RgbaImage, path: &Path) -> Result<()> {
+pub(crate) fn save_png(img: &RgbaImage, path: &Path) -> Result<()> {
     use image::codecs::png::{CompressionType, FilterType, PngEncoder};
     let file = std::io::BufWriter::new(
         std::fs::File::create(path).with_context(|| format!("creating {}", path.display()))?,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: installer/package.sh <version>
 #
-# Builds dist/: the portable zip, the setup.exe (Inno Setup) and SHA256SUMS.txt.
+# Builds dist/ (ff.exe, LICENSE and the item icon pack in both): the portable zip, the setup.exe (Inno Setup) and SHA256SUMS.txt.
 # Run from anywhere after `cargo build --release --bin ff`; CI and local runs use this script.
 #
 # Environment:
@@ -46,16 +46,31 @@ if [ "${FF_SKIP_INSTALLER:-}" != "1" ]; then
   iscc="$(find_iscc)"
 fi
 
+# The item icon pack must be complete before anything is built.
+bash "$root/installer/verify-icons.sh" "$root/assets/poe2/items"
+
 rm -rf "$dist"
 mkdir -p "$stage"
 
 cp "$exe" "$stage/ff.exe"
 cp "$root/LICENSE" "$stage/LICENSE.txt"
 cp "$root/installer/portable-readme.txt" "$stage/README.txt"
+for f in item-icons.pack ITEM-ICONS-NOTICE.txt; do
+  cp "$root/assets/poe2/items/$f" "$stage/$f"
+done
 
 zip="FerrisFilter-$ver-windows-x64.zip"
 # The full path matters: Git Bash's GNU tar cannot write zip archives.
-/c/Windows/System32/tar.exe -a -c -f "$dist/$zip" -C "$stage" ff.exe LICENSE.txt README.txt
+/c/Windows/System32/tar.exe -a -c -f "$dist/$zip" -C "$stage" ff.exe LICENSE.txt README.txt \
+  item-icons.pack ITEM-ICONS-NOTICE.txt
+
+listing="$(/c/Windows/System32/tar.exe -tf "$dist/$zip")"
+for f in ff.exe LICENSE.txt README.txt item-icons.pack ITEM-ICONS-NOTICE.txt; do
+  if ! printf '%s\n' "$listing" | grep -q -x -F -- "$f"; then
+    echo "zip is missing $f" >&2
+    exit 1
+  fi
+done
 
 setup=""
 if [ -n "$iscc" ]; then

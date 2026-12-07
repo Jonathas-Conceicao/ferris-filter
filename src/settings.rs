@@ -63,6 +63,15 @@ pub struct Settings {
     /// `false`). Never serialized.
     #[serde(skip)]
     pub hotkey_invalid: bool,
+    /// The pick chord in the same text form; absent means `Ctrl+Shift+F`. Written only by Apply,
+    /// read by the overlay only. An unusable value, or one equal to the effective show / hide
+    /// chord, is dropped at load with a warning (see [`Settings::pick_hotkey_invalid`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick_hotkey: Option<String>,
+    /// A `pick_hotkey` value was present but dropped at load (unusable or the same as `hotkey`).
+    /// Never serialized.
+    #[serde(skip)]
+    pub pick_hotkey_invalid: bool,
     /// Unknown top-level keys survive a load/save round trip.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -176,10 +185,37 @@ impl Settings {
     pub fn saved_hotkey(&self) -> Option<Chord> {
         self.hotkey.as_deref().and_then(usable_hotkey)
     }
+
+    /// The saved pick chord, when the stored text is a usable chord.
+    pub fn saved_pick_hotkey(&self) -> Option<Chord> {
+        self.pick_hotkey.as_deref().and_then(usable_hotkey)
+    }
 }
 
 /// The warning for a `hotkey` value that cannot be used.
 const BAD_HOTKEY: &str = "`hotkey` is not a usable key combination, so Ctrl+Shift+Z is used";
+
+/// The warning for a `pick_hotkey` value that cannot be used.
+const BAD_PICK_HOTKEY: &str =
+    "`pick_hotkey` is not a usable key combination, so Ctrl+Shift+F is used";
+
+/// The warning for a `pick_hotkey` equal to the effective `hotkey`.
+const SAME_PICK_HOTKEY: &str = "`pick_hotkey` is the same as `hotkey`, so Ctrl+Shift+F is used";
+
+/// [`reload_hotkey_warning`] for the pick chord: either pick sentence names the chord that
+/// really stays live.
+pub fn reload_pick_hotkey_warning(warning: String, live: Option<Chord>) -> String {
+    let replacement = match live {
+        Some(chord) => format!(
+            "`pick_hotkey` is not usable; {} stays in use until the next launch",
+            chord.text()
+        ),
+        None => "`pick_hotkey` is not usable".to_string(),
+    };
+    warning
+        .replace(BAD_PICK_HOTKEY, &replacement)
+        .replace(SAME_PICK_HOTKEY, &replacement)
+}
 
 /// A load warning re-worded for a RELOAD, which never re-registers the hotkey:
 /// the `hotkey` sentence names the chord that really stays live (`live`, `None` when none is
@@ -360,6 +396,28 @@ fn load_parts(root: &Path) -> (Settings, Option<String>, bool) {
                             (None, true)
                         }
                     };
+                    let toggle = hotkey
+                        .as_deref()
+                        .and_then(usable_hotkey)
+                        .unwrap_or(crate::overlay::chord::DEFAULT);
+                    let (pick_hotkey, pick_hotkey_invalid) = match extra.remove("pick_hotkey") {
+                        Some(serde_json::Value::String(s)) => match usable_hotkey(&s) {
+                            Some(c) if c == toggle => {
+                                fallbacks.push(SAME_PICK_HOTKEY.to_string());
+                                (None, true)
+                            }
+                            Some(_) => (Some(s), false),
+                            None => {
+                                fallbacks.push(BAD_PICK_HOTKEY.to_string());
+                                (None, true)
+                            }
+                        },
+                        None => (None, false),
+                        Some(_) => {
+                            fallbacks.push(BAD_PICK_HOTKEY.to_string());
+                            (None, true)
+                        }
+                    };
                     if fallbacks.is_empty() {
                         fallbacks.push("using the defaults".to_string());
                     }
@@ -374,6 +432,8 @@ fn load_parts(root: &Path) -> (Settings, Option<String>, bool) {
                             collapsed_sections,
                             hotkey,
                             hotkey_invalid,
+                            pick_hotkey,
+                            pick_hotkey_invalid,
                             extra,
                         },
                         Some(format!(
@@ -409,14 +469,35 @@ fn load_parts(root: &Path) -> (Settings, Option<String>, bool) {
         settings.hotkey = None;
         settings.hotkey_invalid = true;
     }
+    let mut bad_pick = None;
+    if let Some(text) = settings.pick_hotkey.as_deref() {
+        let toggle = settings
+            .saved_hotkey()
+            .unwrap_or(crate::overlay::chord::DEFAULT);
+        match usable_hotkey(text) {
+            Some(c) if c == toggle => bad_pick = Some(SAME_PICK_HOTKEY),
+            Some(_) => {}
+            None => bad_pick = Some(BAD_PICK_HOTKEY),
+        }
+    }
+    if bad_pick.is_some() {
+        settings.pick_hotkey = None;
+        settings.pick_hotkey_invalid = true;
+    }
     let (settings, warning, fell_back) = typed_warning(settings, bad_filter, bad_folder, warn);
-    if !settings.hotkey_invalid {
+    let mut sentences = Vec::new();
+    if settings.hotkey_invalid {
+        sentences.push(BAD_HOTKEY);
+    }
+    sentences.extend(bad_pick);
+    if sentences.is_empty() {
         return (settings, warning, fell_back);
     }
-    // The hotkey warning composes after the others, in the same `could not be fully used` form.
+    // The hotkey warnings compose after the others, in the same `could not be fully used` form.
+    let joined = sentences.join("; ");
     let warning = match warning {
-        None => format!("{SETTINGS_FILE} could not be fully used; {BAD_HOTKEY}."),
-        Some(w) => format!("{}; {BAD_HOTKEY}.", w.trim_end_matches('.')),
+        None => format!("{SETTINGS_FILE} could not be fully used; {joined}."),
+        Some(w) => format!("{}; {joined}.", w.trim_end_matches('.')),
     };
     (settings, Some(warning), fell_back)
 }
@@ -543,16 +624,43 @@ fn render_object(
 // The caller only needs "usable or not"; it shows its own fixed refusal sentence.
 #[allow(clippy::result_unit_err)]
 pub fn render_hotkey(existing: Option<&[u8]>, chord_text: &str) -> Result<Vec<u8>, ()> {
+    render_chords(existing, Some(chord_text), None)
+}
+
+/// [`render_hotkey`] for both chord keys: inserts only the given ones (`hotkey`, `pick_hotkey`),
+/// keeps every other key, and gives `Err(())` for bytes that are not a JSON object.
+#[allow(clippy::result_unit_err)]
+pub fn render_chords(
+    existing: Option<&[u8]>,
+    hotkey: Option<&str>,
+    pick: Option<&str>,
+) -> Result<Vec<u8>, ()> {
     let mut map = match existing {
         None => serde_json::Map::new(),
         Some(bytes) => serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(bytes)
             .map_err(|_| ())?,
     };
-    map.insert(
-        "hotkey".to_string(),
-        serde_json::Value::String(chord_text.to_string()),
-    );
+    for (key, value) in [("hotkey", hotkey), ("pick_hotkey", pick)] {
+        if let Some(text) = value {
+            map.insert(key.to_string(), serde_json::Value::String(text.to_string()));
+        }
+    }
     render_object(&map).map(String::into_bytes).map_err(|_| ())
+}
+
+/// The usable `hotkey` and `pick_hotkey` chords of a rendered settings object, as the next
+/// launch reads them (an absent or unusable value is `None`; a non-object is `(None, None)`).
+pub fn saved_chords(bytes: &[u8]) -> (Option<Chord>, Option<Chord>) {
+    let Ok(map) = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(bytes)
+    else {
+        return (None, None);
+    };
+    let chord = |key: &str| {
+        map.get(key)
+            .and_then(|v| v.as_str())
+            .and_then(usable_hotkey)
+    };
+    (chord("hotkey"), chord("pick_hotkey"))
 }
 
 /// Why a file name was refused.
@@ -1551,5 +1659,116 @@ mod tests {
 
         assert_eq!(render_hotkey(Some(b"{not json"), "F5"), Err(()));
         assert_eq!(render_hotkey(Some(b"[1]"), "F5"), Err(()));
+    }
+
+    const NOT_USABLE: &str =
+        "`pick_hotkey` is not a usable key combination, so Ctrl+Shift+F is used";
+    const SAME: &str = "`pick_hotkey` is the same as `hotkey`, so Ctrl+Shift+F is used";
+
+    fn load_text(text: &str) -> (Settings, Option<String>) {
+        let t = tempfile::tempdir().unwrap();
+        fs::write(path(t.path()), text).unwrap();
+        load(t.path())
+    }
+
+    #[test]
+    fn pick_hotkey_valid_loads_without_warning() {
+        let (s, w) = load_text(r#"{"pick_hotkey":"Ctrl+Alt+P","future":1}"#);
+        assert_eq!(w, None);
+        assert!(!s.pick_hotkey_invalid);
+        assert_eq!(
+            s.saved_pick_hotkey().map(|c| c.text()).as_deref(),
+            Some("Ctrl+Alt+P")
+        );
+        assert_eq!(s.saved_hotkey(), None);
+    }
+
+    #[test]
+    fn pick_hotkey_unusable_is_dropped_on_both_paths() {
+        for bad in [r#""nonsense""#, "5", r#""Ctrl+V""#, r#""K""#] {
+            // typed path (5 falls into salvage by itself)
+            let (s, w) = load_text(&format!(r#"{{"pick_hotkey":{bad},"future":1}}"#));
+            assert_eq!(s.pick_hotkey, None, "{bad}");
+            assert!(s.pick_hotkey_invalid, "{bad}");
+            assert!(w.unwrap().contains(NOT_USABLE), "{bad}");
+            assert!(!s.extra.contains_key("pick_hotkey"));
+            assert_eq!(s.extra.get("future"), Some(&serde_json::json!(1)));
+            // salvage path: another key has the wrong type
+            let (s, w) = load_text(&format!(r#"{{"pick_hotkey":{bad},"league":1}}"#));
+            assert_eq!(s.pick_hotkey, None, "{bad}");
+            assert!(s.pick_hotkey_invalid, "{bad}");
+            assert!(w.unwrap().contains(NOT_USABLE), "{bad}");
+        }
+    }
+
+    #[test]
+    fn pick_hotkey_equal_to_hotkey_is_dropped() {
+        for text in [
+            r#"{"hotkey":"Ctrl+Alt+K","pick_hotkey":"Ctrl+Alt+K"}"#,
+            r#"{"pick_hotkey":"Ctrl+Shift+Z"}"#,
+            r#"{"hotkey":"Ctrl+Alt+K","pick_hotkey":"Ctrl+Alt+K","league":1}"#,
+            r#"{"pick_hotkey":"Ctrl+Shift+Z","league":1}"#,
+        ] {
+            let (s, w) = load_text(text);
+            assert_eq!(s.pick_hotkey, None, "{text}");
+            assert!(s.pick_hotkey_invalid, "{text}");
+            assert!(w.unwrap().contains(SAME), "{text}");
+        }
+    }
+
+    #[test]
+    fn pick_hotkey_warning_composes_after_the_hotkey_one() {
+        let (_, w) = load_text(r#"{"hotkey":"Z","pick_hotkey":"Q"}"#);
+        let w = w.unwrap();
+        assert!(
+            w.contains(&format!(
+                "`hotkey` is not a usable key combination, so Ctrl+Shift+Z is used; {NOT_USABLE}"
+            )),
+            "{w}"
+        );
+    }
+
+    #[test]
+    fn pick_hotkey_round_trips_with_unknown_keys() {
+        let t = tempfile::tempdir().unwrap();
+        let bytes = render_chords(
+            Some(br#"{"zz":1,"hotkey":"Ctrl+Alt+K"}"#),
+            None,
+            Some("Ctrl+Alt+P"),
+        )
+        .unwrap();
+        fs::write(path(t.path()), bytes).unwrap();
+        let (s, w) = load(t.path());
+        assert_eq!(w, None);
+        assert_eq!(s.pick_hotkey.as_deref(), Some("Ctrl+Alt+P"));
+        assert_eq!(s.hotkey.as_deref(), Some("Ctrl+Alt+K"));
+        assert_eq!(s.extra.get("zz"), Some(&serde_json::json!(1)));
+    }
+
+    #[test]
+    fn render_chords_cases() {
+        let both = render_chords(None, Some("Ctrl+Alt+K"), Some("Ctrl+Alt+P")).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&both).unwrap();
+        assert_eq!(v["hotkey"], "Ctrl+Alt+K");
+        assert_eq!(v["pick_hotkey"], "Ctrl+Alt+P");
+        assert_eq!(render_chords(Some(b"[1]"), Some("F5"), None), Err(()));
+        assert_eq!(
+            render_hotkey(Some(br#"{"a":1}"#), "F5"),
+            render_chords(Some(br#"{"a":1}"#), Some("F5"), None)
+        );
+    }
+
+    #[test]
+    fn reload_pick_warning_rewords_both_sentences() {
+        let live = Some(Chord::parse("Ctrl+Shift+F").unwrap());
+        for s in [NOT_USABLE, SAME] {
+            let out = reload_pick_hotkey_warning(format!("x; {s}."), live);
+            assert_eq!(
+                out,
+                "x; `pick_hotkey` is not usable; Ctrl+Shift+F stays in use until the next launch."
+            );
+        }
+        let other = "something else".to_string();
+        assert_eq!(reload_pick_hotkey_warning(other.clone(), live), other);
     }
 }

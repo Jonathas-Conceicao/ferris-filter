@@ -9,6 +9,16 @@
 tests/fixtures/parser/*.filter -text
 tests/fixtures/v04-dynamic.filter -text
 
+# Item-text samples keep the clipboard's exact bytes (CRLF); never renormalize.
+tests/fixtures/item-text/*.txt -text
+
+# The item icon pack is binary; its index keeps the exact bytes the tool wrote.
+assets/poe2/items/item-icons.pack binary
+assets/poe2/items/item-icons.json -text
+
+# Item icon test fixtures keep their exact bytes (pack, index, README); never renormalize.
+tests/fixtures/item-icons/* -text
+
 # Treat audio as binary (no EOL conversion, no diff).
 *.mp3 binary
 

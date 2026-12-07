@@ -1,0 +1,29 @@
+Item Class: Skill Gems
+Rarity: Gem
+Devour
+--------
+Attack, Shapeshift, Wyvern, AoE, Melee, Slam
+Level: 19 (augmented)
+12 Levels from Gem
++7 Levels from Global Modifiers (augmented)
+Quality: +20% (augmented)
+Cost: 51 Mana
+Attack Speed: 170% of base
+Attack Damage: 221%
+--------
+Requires: Level 46, 46 Str, 46 Int
+Requires: Talisman
+--------
+Sockets: G G G G G
+--------
+Shapeshift into a Wyvern and devour a Corpse or Cullable enemy, and additional nearby Corpses. For each enemy or corpse devoured, you regenerate life and gain a Power Charge. If the target is far enough away, you will leap to them and damage nearby enemies where you land. Targeting nearby enemies or corpses will not perform a leap or a Slam.
+--------
+Up to +0.5 seconds to Total
+Attack Time based on distance travelled
+Impact radius is 1.8 metres
+50% chance to gain Flask and Charm charges as though killing the enemy on Corpse consumption
+Regenerates 311 life per enemy or
+Corpse consumed over 1 second
+Consumes up to 2 additional Corpses near the target
+--------
+Skills can be managed in the Skills Panel.

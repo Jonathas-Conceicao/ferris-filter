@@ -1,0 +1,22 @@
+{
+  "provenance": "verified",
+  "source": "author: in-game capture, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Skill Gems",
+  "rarity": "Gem",
+  "name": "Temporal Chains",
+  "base_line": null,
+  "base_type": "Temporal Chains",
+  "base_recovery": "gem-name",
+  "item_level": null,
+  "quality": null,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": 18,
+  "defences": null,
+  "refused": null
+}

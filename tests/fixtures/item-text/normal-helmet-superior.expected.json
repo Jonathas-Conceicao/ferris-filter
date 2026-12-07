@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Helmets",
+  "rarity": "Normal",
+  "name": "Superior Divine Crown",
+  "base_line": null,
+  "base_type": "Divine Crown",
+  "base_recovery": "single-line",
+  "item_level": 81,
+  "quality": 9,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": "AR/ES",
+  "refused": null
+}

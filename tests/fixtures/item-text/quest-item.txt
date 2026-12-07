@@ -1,0 +1,5 @@
+Item Class: Quest Items
+Rarity: Normal
+Ancient Tablet
+--------
+An old tablet covered in strange markings.

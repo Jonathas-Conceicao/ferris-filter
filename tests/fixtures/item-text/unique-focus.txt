@@ -1,0 +1,22 @@
+Item Class: Foci
+Rarity: Unique
+Quiet Tempest
+Crystal Focus
+--------
+Energy Shield: 51 (augmented)
+--------
+Requires: Level 26, 43 Int
+--------
+Item Level: 81
+--------
+{ Unique Modifier — Defences }
+64(50-70)% increased Energy Shield
+{ Unique Modifier — Caster, Speed }
+12(8-14)% increased Cast Speed
+{ Unique Modifier — Elemental, Cold, Resistance }
++22(20-30)% to Cold Resistance
+{ Unique Modifier — Mana }
++35(30-40) to maximum Mana
+--------
+Where the wind holds still,
+the storm learns patience

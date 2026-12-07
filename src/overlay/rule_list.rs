@@ -90,6 +90,13 @@ pub struct ListUi {
     pub section_focus: bool,
     /// One-shot: scroll the list to the top (set when a section is added at the top).
     pub scroll_top: bool,
+    /// The picked rule: drawn expanded and read-only, with no check, drag or footer buttons. The
+    /// picker owns it; [`ListUi::clear_ids`] leaves it alone, the picker flow sets and clears it.
+    pub locked: Option<BlockId>,
+    /// One-shot: scroll the list to this offset (consumed like `scroll_top`).
+    pub scroll_to: Option<f32>,
+    /// The list's scroll offset seen last frame.
+    pub last_scroll_y: f32,
     /// The rule drag in progress, if any.
     pub drag: Option<DragState>,
 }
@@ -153,6 +160,9 @@ impl Default for ListUi {
             section_draft: String::new(),
             section_focus: false,
             scroll_top: false,
+            locked: None,
+            scroll_to: None,
+            last_scroll_y: 0.0,
             drag: None,
         }
     }
@@ -539,6 +549,9 @@ pub fn show_list(
     if std::mem::take(&mut list.scroll_top) {
         offset = Some(0.0);
     }
+    if let Some(y) = list.scroll_to.take() {
+        offset = Some(y.max(0.0));
+    }
     if let Some(target) = list.pending_scroll.take()
         && let Some(vi) = pos_of(target)
     {
@@ -611,6 +624,7 @@ pub fn show_list(
     ff_scroll_area_viewport(ui, &skin, "ff-rule-list", offset, |ui, viewport| {
         ui.set_height(total);
         frame.scroll_y = viewport.min.y;
+        list.last_scroll_y = viewport.min.y;
         let range = visible_range(&offsets, viewport.min.y, viewport.max.y);
         if range.is_empty() {
             return;
@@ -1284,6 +1298,19 @@ fn economy_body(
     sink
 }
 
+/// The body of the picked (locked) rule: the economy body's read-only drawing (disabled `Ui`,
+/// scratch list state, discarded sink), so nothing in it can reach the filter while the picker
+/// owns the rule.
+fn locked_body(
+    ui: &mut egui::Ui,
+    working: &WorkingFilter,
+    classes: Option<&ClassCatalog>,
+    row: &RuleRow,
+    list: &ListUi,
+) {
+    let _discarded = economy_body(ui, working, classes, row, list);
+}
+
 /// `text` laid out on one line in `font`, cut with "…" past `max_w`.
 fn cut_galley(
     ui: &egui::Ui,
@@ -1351,7 +1378,13 @@ fn draw_row(
     );
     right.spacing_mut().item_spacing.x = 4.0;
     let dragging_this = list.drag.as_ref().is_some_and(|d| d.src == row.id);
-    let handle = ff_drag_handle(&mut right, skin, reorder_enabled, dragging_this);
+    let is_locked = list.locked == Some(row.id);
+    let handle = ff_drag_handle(
+        &mut right,
+        skin,
+        reorder_enabled && !is_locked,
+        dragging_this,
+    );
     if handle.drag_started() && reorder_enabled && list.drag.is_none() {
         // Every expanded row collapses at drag start (not only the dragged one): the row heights
         // are then all ROW_H and no inner scroll area can take the scroll delta.
@@ -1478,6 +1511,9 @@ fn draw_row(
             .layout(Layout::left_to_right(Align::Center)),
     );
     let mut enabled = row.enabled;
+    if is_locked {
+        left.disable();
+    }
     let toggle = ff_check(&mut left, skin, &mut enabled, "Enabled");
     if toggle.changed() {
         actions.push(RowAction::SetEnabled(row.id, enabled));
@@ -1542,7 +1578,7 @@ fn draw_row(
         // The source row stays in place, greyed, while its shadow follows the pointer.
         ui.painter().rect_filled(rect, 0.0, pal::DRAG_SOURCE);
     }
-    if row_resp.clicked() {
+    if row_resp.clicked() && !is_locked {
         list.expanded = if is_expanded { None } else { Some(row.id) };
         list.confirm_delete = None;
     }
@@ -1561,7 +1597,11 @@ fn draw_row(
             .inner_margin(egui::Margin::symmetric(0, 4))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                expanded_body(ui, working, classes, row, list, actions);
+                if list.locked == Some(row.id) {
+                    locked_body(ui, working, classes, row, list);
+                } else {
+                    expanded_body(ui, working, classes, row, list, actions);
+                }
             });
         let h = ROW_H + body.response.rect.height();
         if (h - list.expanded_h).abs() > 0.5 {
@@ -2906,6 +2946,7 @@ Show
             op: None,
             kind: LineKind::Condition,
         });
+        list.locked = Some(id);
         list.focus_line = Some((id, 1));
         list.last_expanded = Some(id);
         list.line_error = Some((id, 1, "x".into()));
@@ -2939,6 +2980,74 @@ Show
         assert!(list.pending_simple_defences.is_empty());
         assert!(list.advanced_defences.is_empty());
         assert!(list.drag.is_none());
+        assert_eq!(list.locked, Some(id), "the picker owns `locked`");
+    }
+
+    #[test]
+    fn locked_defaults_are_empty() {
+        let l = ListUi::default();
+        assert!(l.locked.is_none() && l.scroll_to.is_none());
+    }
+
+    /// A rig click: move, press, release, one frame each.
+    fn rig_click(rig: &mut DragRig, pos: Pos2) {
+        for e in click_events(pos) {
+            rig.frame(vec![e]);
+        }
+    }
+
+    #[test]
+    fn a_locked_row_takes_no_clicks_or_drags() {
+        let check = Pos2::new(ROW_PAD + CHECK_W / 2.0, ROW_H / 2.0);
+        // Control: unlocked, the check produces an action.
+        let mut rig = DragRig::new(filter_of(3));
+        rig_click(&mut rig, check);
+        assert!(
+            rig.actions
+                .iter()
+                .any(|a| matches!(a, RowAction::SetEnabled(..))),
+            "control: {:?}",
+            rig.actions
+        );
+        // Locked and expanded: nothing.
+        let mut rig = DragRig::new(filter_of(3));
+        let id = rig.wf.rows()[0].id;
+        rig.list.expanded = Some(id);
+        rig.list.locked = Some(id);
+        rig.frame(vec![]);
+        rig.frame(vec![]);
+        rig_click(&mut rig, check);
+        // Where the handle sits, press and drag.
+        let p = Pos2::new(handle_x(), ROW_H / 2.0);
+        rig.frame(press_events(p));
+        for step in 1..=3 {
+            rig.hover(p + vec2(0.0, 5.0 * step as f32));
+        }
+        rig.release(p + vec2(0.0, 15.0));
+        // Clicks over the body (name field, conditions, footer area).
+        for y in [ROW_H + 20.0, ROW_H + 60.0, ROW_H + 120.0, ROW_H + 200.0] {
+            rig_click(&mut rig, Pos2::new(300.0, y));
+            rig_click(&mut rig, Pos2::new(480.0, y));
+        }
+        assert!(
+            rig.actions.is_empty(),
+            "locked row acted: {:?}",
+            rig.actions
+        );
+        assert!(rig.list.drag.is_none());
+        assert_eq!(rig.list.expanded, Some(id), "a click does not collapse it");
+    }
+
+    #[test]
+    fn scroll_offset_is_remembered_and_restorable_once() {
+        let mut rig = DragRig::new(filter_of(40));
+        let y = 3.0 * ROW_H;
+        rig.list.scroll_to = Some(y);
+        rig.frame(vec![]);
+        assert!(rig.list.scroll_to.is_none(), "consumed");
+        rig.frame(vec![]);
+        assert!((rig.scroll_y - y).abs() < 1.0, "scrolled {}", rig.scroll_y);
+        assert_eq!(rig.list.last_scroll_y, rig.scroll_y);
     }
 
     #[test]

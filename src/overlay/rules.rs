@@ -10,6 +10,7 @@
 //! label and never searched.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::apply::{STYLE_REMOVED_STATUS, styles_unavailable_message};
 use crate::dynamic::{BlockingError, blocking_errors};
@@ -173,7 +174,7 @@ pub enum RowAction {
 }
 
 /// The rule an action is aimed at (`None` for `AddRule`).
-fn action_target(action: &RowAction) -> Option<BlockId> {
+pub(crate) fn action_target(action: &RowAction) -> Option<BlockId> {
     match action {
         RowAction::SetEnabled(id, _)
         | RowAction::MoveTo { id, .. }
@@ -380,6 +381,18 @@ enum Pending {
     Remove,
 }
 
+/// A saved rule document (see [`WorkingFilter::snapshot`]).
+#[derive(Debug, Clone)]
+pub(crate) struct DocSnapshot {
+    doc: Document,
+    epoch: u64,
+}
+
+fn next_epoch() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 pub struct WorkingFilter {
     doc: Document,
     applied_text: String,
@@ -402,6 +415,8 @@ pub struct WorkingFilter {
     /// Grouped rules (several blocks written as one rule), recomputed on every rebuild.
     groups: GroupIndex,
     generation: u64,
+    /// See [`WorkingFilter::epoch`].
+    epoch: u64,
     dirty: bool,
     /// The rule text differs from the applied text (a staged economy op does not count).
     rules_edited: bool,
@@ -744,6 +759,7 @@ impl WorkingFilter {
             blocking: Vec::new(),
             groups: GroupIndex::default(),
             generation: 0,
+            epoch: next_epoch(),
             dirty: false,
             rules_edited: false,
             search_cache: None,
@@ -2018,6 +2034,57 @@ impl WorkingFilter {
         self.generation
     }
 
+    /// Changes whenever the document is re-read (load, Revert, Apply) or a snapshot is restored,
+    /// never on an edit, and is unique across every `WorkingFilter`: block ids restart on a
+    /// re-read, so an id is only meaningful within one epoch.
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    /// A copy of the rule document as it is now, for [`Self::restore_snapshot`].
+    pub(crate) fn snapshot(&self) -> DocSnapshot {
+        DocSnapshot {
+            doc: self.doc.clone(),
+            epoch: self.epoch,
+        }
+    }
+
+    /// Put the rule document back exactly (bytes and block ids) as it was when `snap` was taken.
+    /// Refused (`false`, nothing changes) when the document was re-read since. Starts a new epoch.
+    /// The block-id counter never goes back: a rule added after the restore gets a fresh id.
+    pub(crate) fn restore_snapshot(&mut self, snap: DocSnapshot) -> bool {
+        if !self.put_back(snap) {
+            return false;
+        }
+        self.epoch = next_epoch();
+        true
+    }
+
+    /// Undo a half-done edit: like [`Self::restore_snapshot`] but in the same epoch, so ids and
+    /// rules that were valid when `snap` was taken stay valid. Only for a snapshot taken during
+    /// the current edit, with nothing else changed in between: every edit made since `snap` is
+    /// dropped unchecked, so it stays crate-only.
+    pub(crate) fn rollback_snapshot(&mut self, snap: DocSnapshot) -> bool {
+        self.put_back(snap)
+    }
+
+    /// Whether `snap`'s rule text differs from the applied text (the same test as
+    /// [`Self::rules_edited`], for a document that is not the current one).
+    pub(crate) fn snapshot_edited(&self, snap: &DocSnapshot) -> bool {
+        snap.doc.serialize() != self.applied_text
+    }
+
+    fn put_back(&mut self, snap: DocSnapshot) -> bool {
+        if snap.epoch != self.epoch {
+            return false;
+        }
+        let mut doc = snap.doc;
+        doc.raise_next_id(&self.doc);
+        self.doc = doc;
+        self.rebuild();
+        true
+    }
+
     /// Enabled-block grammar errors that gate Apply.
     pub fn blocking(&self) -> &[BlockingError] {
         &self.blocking
@@ -2038,6 +2105,7 @@ impl WorkingFilter {
     /// against the re-parsed text.
     pub fn revert_rules(&mut self) {
         self.doc = parse_text(&self.applied_text);
+        self.epoch = next_epoch();
         self.rebuild();
     }
 
@@ -2045,6 +2113,7 @@ impl WorkingFilter {
     pub fn on_applied(&mut self, applied_text: &str) {
         self.applied_text = applied_text.to_string();
         self.doc = parse_text(applied_text);
+        self.epoch = next_epoch();
         self.clear_pending();
         self.rebuild();
     }

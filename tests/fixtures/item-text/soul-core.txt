@@ -1,0 +1,9 @@
+Item Class: Socketables
+Rarity: Currency
+Soul Core of Tacati
+--------
+Stack Size: 1/10
+--------
+Place into an empty Rune Socket in a Weapon or Armour to apply its effect
+--------
+Martial Weapons: 12% chance to Poison on Hit

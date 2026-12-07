@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Crossbows",
+  "rarity": "Rare",
+  "name": "Havoc Bolt",
+  "base_line": "Gemini Crossbow",
+  "base_type": "Gemini Crossbow",
+  "base_recovery": "second-line",
+  "item_level": 80,
+  "quality": 20,
+  "rune_sockets": 2,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": true,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

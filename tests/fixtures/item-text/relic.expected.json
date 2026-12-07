@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: invented; class string unverified, base unknown",
+  "flavour": "unknown",
+  "item_class": "Relics",
+  "rarity": "Magic",
+  "name": "Ancient Relic",
+  "base_line": null,
+  "base_type": null,
+  "base_recovery": "class-only",
+  "item_level": 65,
+  "quality": null,
+  "rune_sockets": null,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

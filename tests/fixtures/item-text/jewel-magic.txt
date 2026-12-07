@@ -1,0 +1,7 @@
+Item Class: Jewels
+Rarity: Magic
+Sapphire Jewel of Burning
+--------
+Item Level: 60
+--------
+10% increased Fire Damage

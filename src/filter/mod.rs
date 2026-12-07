@@ -66,6 +66,11 @@ impl Document {
     pub fn has_bom(&self) -> bool {
         self.bom
     }
+    /// Never hand out a block id `other` may already have used: when a saved copy replaces a
+    /// document, ids stay unique for the life of the edited filter.
+    pub fn raise_next_id(&mut self, other: &Document) {
+        self.next_id = self.next_id.max(other.next_id);
+    }
     pub fn lines(&self) -> &[Line] {
         &self.lines
     }

@@ -1,0 +1,26 @@
+Rarity: Gem
+Mirage Archer
+--------
+Buff, Persistent, Trigger, Duration, Meta
+Level: 14
+Reservation: 60 Spirit
+--------
+Requires: Level 55, 98 Dex
+Requires: Bow, Crossbow
+--------
+Sockets: G G G
+--------
+Rolling out of danger leaves a Mirage behind that fires your socketed ranged Attacks for a few seconds before it fades.
+--------
+Support
+--------
+Mirages deal 32% less Damage
+Socketed Skills cannot consume Charges
+--------
+Mirage
+--------
+Cooldown Time: 10.00s
+--------
+Mirage duration is 5.5 seconds
+--------
+Socket Skill Gems into this Meta Gem in the Skills Panel and the Mirage uses them.

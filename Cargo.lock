@@ -1721,7 +1721,7 @@ checksum = "b97b65636e5b9ef369943878ac74335ba1c55c1cb6adbf1e2c293c624248d693"
 
 [[package]]
 name = "ferrisfilter"
-version = "0.7.2"
+version = "0.8.0"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -1742,10 +1742,12 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "skrifa",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
  "tray-icon",
+ "vello_cpu",
  "windows-sys 0.61.2",
  "winresource",
 ]
@@ -1755,13 +1757,16 @@ name = "ff-art"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "arrow-array",
  "clap",
  "image",
  "image-extras",
  "poe_data_tools",
  "resvg",
  "serde",
+ "serde_json",
  "toml",
+ "webp",
 ]
 
 [[package]]
@@ -2251,6 +2256,12 @@ dependencies = [
  "smallvec",
  "vello_common",
 ]
+
+[[package]]
+name = "glob"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "global-hotkey"
@@ -2807,6 +2818,7 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png 0.18.1",
@@ -3190,6 +3202,16 @@ dependencies = [
  "libc",
  "plain",
  "redox_syscall 0.9.3",
+]
+
+[[package]]
+name = "libwebp-sys"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54cd30df7c7165ce74a456e4ca9732c603e8dc5e60784558c1c6dc047f876733"
+dependencies = [
+ "cc",
+ "glob",
 ]
 
 [[package]]
@@ -6664,6 +6686,16 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "url",
  "web-sys",
+]
+
+[[package]]
+name = "webp"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c071456adef4aca59bf6a583c46b90ff5eb0b4f758fc347cea81290288f37ce1"
+dependencies = [
+ "image",
+ "libwebp-sys",
 ]
 
 [[package]]

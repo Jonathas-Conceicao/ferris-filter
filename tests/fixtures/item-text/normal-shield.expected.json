@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": "Shields",
+  "rarity": "Normal",
+  "name": "Polished Targe",
+  "base_line": null,
+  "base_type": "Polished Targe",
+  "base_recovery": "single-line",
+  "item_level": 54,
+  "quality": null,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": "AR/EV",
+  "refused": null
+}

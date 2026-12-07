@@ -1,0 +1,45 @@
+Item Class: Crossbows
+Rarity: Rare
+Havoc Bolt
+Gemini Crossbow
+--------
+Quality: +20% (augmented)
+Physical Damage: 88-249 (augmented)
+Fire Damage: 31-47 (fire)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.72 (augmented)
+Reload Time: 0.80 (augmented)
+--------
+Requires: Level 78, 89 Str, 89 Dex
+--------
+Sockets: S S
+--------
+Item Level: 80
+--------
+12% increased Attack Speed (enchant)
+--------
+20% increased Physical Damage (rune)
+Gain 12 Life per enemy killed (rune)
+--------
+{ Implicit Modifier — Attack }
+Loads an additional bolt
+--------
+Grants Skill: Level 17 Cackling Companions
+--------
+{ Fractured Prefix Modifier "Smouldering" (Tier: 3) — Damage, Elemental, Fire, Attack }
+Adds 31(28-38) to 47(43-58) Fire Damage
+{ Prefix Modifier "Tyrannical" (Tier: 2) — Damage, Physical, Attack }
+146(135-154)% increased Physical Damage
+{ Prefix Modifier "Squire's" (Tier: 4) — Damage, Physical, Attack }
+41(35-44)% increased Physical Damage
++92(81-110) to Accuracy Rating
+{ Suffix Modifier "of Fame" (Tier: 2) — Attack, Speed }
+15(14-16)% increased Attack Speed
+{ Desecrated Suffix Modifier "of Consumption" (Tier: 2) — Life }
+Gain 22(19-25) Life per enemy killed
+{ Suffix Modifier "of Rending" (Tier: 3) — Damage, Attack, Critical }
++15(13-16)% to Critical Damage Bonus
+--------
+Corrupted
+--------
+Fractured Item

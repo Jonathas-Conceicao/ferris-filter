@@ -1,0 +1,35 @@
+Item Class: Crossbows
+Rarity: Rare
+Wrath Volley
+Siege Crossbow
+--------
+Quality: +29% (augmented)
+Physical Damage: 302-788 (augmented)
+Critical Hit Chance: 7.35% (augmented)
+Attacks per Second: 1.65
+Reload Time: 0.75
+--------
+Requires: Level 79, 89 Str, 89 (unmet) Dex
+--------
+Sockets: S S
+--------
+Item Level: 82
+--------
+30% increased Physical Damage (rune)
+--------
+{ Implicit Modifier }
+Grenade Skills Fire an additional Projectile
+--------
+{ Prefix Modifier "Tyrannical" (Tier: 1) — Damage, Physical, Attack }
+171(170-179)% increased Physical Damage
+{ Prefix Modifier "Gleaming" (Tier: 1) — Damage, Physical, Attack }
+Adds 41(37-55) to 70(63-94) Physical Damage (desecrated)
+{ Prefix Modifier "Champion's" (Tier: 2) — Damage, Physical, Attack }
+59(55-64)% increased Physical Damage
++148(135-174) to Accuracy Rating
+{ Suffix Modifier "of Piercing" — Attack, Critical }
++2.35(2.11-2.5)% to Critical Hit Chance (fractured)
+{ Suffix Modifier "of the Marksman" (Tier: 2) }
++4 to Level of all Projectile Skills
+--------
+Fractured Item

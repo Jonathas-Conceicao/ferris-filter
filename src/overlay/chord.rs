@@ -81,6 +81,14 @@ pub const DEFAULT: Chord = Chord {
     key: ChordKey::Letter(b'Z'),
 };
 
+/// The default pick chord, `Ctrl+Shift+F` (not in [`RESERVED`]).
+pub const PICK_DEFAULT: Chord = Chord {
+    ctrl: true,
+    shift: true,
+    alt: false,
+    key: ChordKey::Letter(b'F'),
+};
+
 /// Chords the capture and `ff-settings.json` refuse, because binding them system-wide would
 /// break FerrisFilter itself or a Windows-wide shortcut:
 /// - `Ctrl+V`: the in-game reload after Apply pastes `/reloaditemfilter` with an injected Ctrl+V,
@@ -215,6 +223,41 @@ impl ChordKey {
             .find(|(_, t)| t.eq_ignore_ascii_case(token))
             .map(|(k, _)| *k)
             .ok_or(ChordError::UnknownToken)
+    }
+
+    /// The Windows virtual-key code of the key (US layout for punctuation, as the module doc
+    /// says). Used only to check that the pick chord's main key is physically released.
+    pub fn vk(self) -> u16 {
+        match self {
+            ChordKey::Letter(c) => u16::from(c),
+            ChordKey::Digit(d) => 0x30 + u16::from(d),
+            ChordKey::F(n) => 0x6F + u16::from(n),
+            ChordKey::Space => 0x20,
+            ChordKey::Tab => 0x09,
+            ChordKey::Enter => 0x0D,
+            ChordKey::Backspace => 0x08,
+            ChordKey::Insert => 0x2D,
+            ChordKey::Delete => 0x2E,
+            ChordKey::Home => 0x24,
+            ChordKey::End => 0x23,
+            ChordKey::PageUp => 0x21,
+            ChordKey::PageDown => 0x22,
+            ChordKey::Left => 0x25,
+            ChordKey::Up => 0x26,
+            ChordKey::Right => 0x27,
+            ChordKey::Down => 0x28,
+            ChordKey::Comma => 0xBC,
+            ChordKey::Period => 0xBE,
+            ChordKey::Slash => 0xBF,
+            ChordKey::Semicolon => 0xBA,
+            ChordKey::Quote => 0xDE,
+            ChordKey::BracketLeft => 0xDB,
+            ChordKey::BracketRight => 0xDD,
+            ChordKey::Minus => 0xBD,
+            ChordKey::Equal => 0xBB,
+            ChordKey::Backquote => 0xC0,
+            ChordKey::Backslash => 0xDC,
+        }
     }
 
     fn code(self) -> Code {
@@ -607,6 +650,10 @@ pub enum RejectReason {
     Unsupported,
     /// One of the [`RESERVED`] chords.
     Reserved,
+    /// The chord equals the Pick item chord (shown on the Show / hide button).
+    SameAsPickItem,
+    /// The chord equals the Show / hide chord (shown on the Pick item button).
+    SameAsShowHide,
 }
 
 impl RejectReason {
@@ -617,6 +664,8 @@ impl RejectReason {
             RejectReason::WindowsKey => "Windows key not allowed",
             RejectReason::Unsupported => "Key not supported",
             RejectReason::Reserved => "Reserved chord",
+            RejectReason::SameAsPickItem => "Same as Pick item",
+            RejectReason::SameAsShowHide => "Same as Show / hide",
         }
     }
 }
@@ -793,6 +842,27 @@ mod tests {
             insert_down: false,
             delete_down: false,
         }
+    }
+
+    #[test]
+    fn pick_default_and_vk_table() {
+        assert_eq!(PICK_DEFAULT.text(), "Ctrl+Shift+F");
+        assert!(PICK_DEFAULT.is_bindable());
+        assert_ne!(PICK_DEFAULT, DEFAULT);
+        let mut seen = std::collections::HashSet::new();
+        for k in all_keys() {
+            assert_ne!(k.vk(), 0);
+            assert!(seen.insert(k.vk()), "duplicate vk for {k:?}");
+        }
+        assert_eq!(ChordKey::Letter(b'F').vk(), 0x46);
+        assert_eq!(ChordKey::Digit(3).vk(), 0x33);
+        assert_eq!(ChordKey::F(1).vk(), 0x70);
+        assert_eq!(ChordKey::F(24).vk(), 0x87);
+        assert_eq!(
+            RejectReason::SameAsShowHide.caption(),
+            "Same as Show / hide"
+        );
+        assert_eq!(RejectReason::SameAsPickItem.caption(), "Same as Pick item");
     }
 
     #[test]

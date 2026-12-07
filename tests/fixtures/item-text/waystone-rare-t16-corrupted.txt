@@ -1,0 +1,34 @@
+Item Class: Waystones
+Rarity: Rare
+Ashen Threshold
+Waystone (Tier 16)
+--------
+Revives Available: 0 (augmented)
+Pack Size: +24% (augmented)
+Magic Monsters: +22% (augmented)
+Rare Monsters: +48% (augmented)
+Waystone Drop Chance: +110% (augmented)
+Item Rarity: +31% (augmented)
+Monster Rarity: +12% (augmented)
+Item Rarity: +31% (augmented)
+Monster Effectiveness: +40% (augmented)
+--------
+Item Level: 79
+--------
+{ Prefix Modifier "Frigid" (Tier: 1) }
+Monsters deal 28(20-30)% of Damage as Extra Cold
+{ Prefix Modifier "Hulking" (Tier: 1) }
+Monsters have 48(40-49)% increased Life
+{ Prefix Modifier "Withering" (Tier: 1) }
+Players are periodically Cursed with Enfeeble — Unscalable Value
+{ Suffix Modifier "of Exhaustion" (Tier: 1) }
+Players have 22(15-25)% less Recovery Rate of Life and Energy Shield
+{ Suffix Modifier "of Swarming" (Tier: 1) }
+Monsters have 30(25-35)% increased Attack Speed
+Monsters have 30(25-35)% increased Cast Speed
+{ Suffix Modifier "of the Abyss" (Tier: 1) }
+Monsters have +25(20-30)% to Chaos Resistance
+--------
+Place in a Map Device to open a Map. A Waystone is consumed on use.
+--------
+Corrupted

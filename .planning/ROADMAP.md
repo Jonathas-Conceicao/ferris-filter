@@ -10,6 +10,7 @@
 - ✅ **v0.6 New PoE2-based Tool UI** — Phases 29-35 (shipped 2026-10-17) — [archive](milestones/v0.6-ROADMAP.md)
 - ✅ **v0.7 Initial Public Release and Strictness Selector** — Phases 36-42 (shipped 2026-10-18) — [archive](milestones/v0.7-ROADMAP.md)
 - ✅ **v0.7.2 Small UI Improvements** — Phases 43-50 (shipped 2026-10-24) — [archive](milestones/v0.7.2-ROADMAP.md)
+- ✅ **v0.8.0 Item Picker** — Phases 51-56 (shipped 2026-12-07) — [archive](milestones/v0.8.0-ROADMAP.md)
 
 ## Phases
 
@@ -124,6 +125,20 @@ Full detail: [milestones/v0.7-ROADMAP.md](milestones/v0.7-ROADMAP.md)
 - [x] Phase 50: Release Review (run inline) — completed 2026-10-24
 
 Full detail: [milestones/v0.7.2-ROADMAP.md](milestones/v0.7.2-ROADMAP.md)
+
+</details>
+
+<details>
+<summary>✅ v0.8.0 Item Picker (Phases 51-56) — SHIPPED 2026-12-07</summary>
+
+- [x] Phase 51: Spikes and Item Sample Corpus (3/3 plans) — completed 2026-12-06
+- [x] Phase 52: Item Parser and Picker Core (5/5 plans) — completed 2026-12-07
+- [x] Phase 53: Pick Hotkey and Capture (4/4 plans) — completed 2026-12-07
+- [x] Phase 54: Item Icon Pack Pipeline and Shipping (4/4 plans) — completed 2026-12-07
+- [x] Phase 55: Picker Window, Confirm and Cancel (8/8 plans) — completed 2026-12-07
+- [x] Phase 56: Release Review (3/3 plans) — completed 2026-12-07
+
+Full detail: [milestones/v0.8.0-ROADMAP.md](milestones/v0.8.0-ROADMAP.md)
 
 </details>
 
@@ -694,6 +709,38 @@ and falls through to the user's rules or the game default, with no warning anywh
   of disappearing. Decide whether the overlay says how many were filled this way.
 - A test that keeps the reviewed list, `prices-fallback.json` and `mapping.json` consistent (every
   reviewed base has a category that `mapping.json` knows, etc.), with no network in CI.
+
+**Requirements:** TBD
+**Plans:** TBD
+
+Plans:
+
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.29: Desecrated items in the item picker (BACKLOG)
+
+**Goal:** Show and filter desecrated items in the item picker once the game supports it. Raised
+by the author on 2026-12-07 during the v0.8.0 picker review.
+
+**Findings (2026-12-07):**
+- **No filter condition.** The game's item filter keyword table (wide strings in
+  `PathOfExileSteam.exe`, next to `FracturedItem` / `CorruptedMods` / `TwiceCorrupted` /
+  `Imbued`) has nothing for desecrated, unrevealed, veiled or unveiled mods (rechecked for
+  `veil` / `unveil` / `reveal` the same day: only UI and audio names such as `UnveilingWindow`,
+  `AbyssModUnveil`, `VeiledPrefix`), and neither does the official
+  `item-filter/about` page. Re-check after each large game update (method in
+  `tools/ff-art/GAME-SOURCES.md`).
+- **No header art found.** `data/balance/itemframetype.datc64` has no desecrated frame type; the
+  blue "Runic" header set is the only unexplained one. The exe names a marker icon,
+  `Art/2DArt/UIImages/InGame/VeiledItemSymbol`, probably what the tooltip shows for an item
+  with a veiled (unrevealed) mod: the first thing to look at. Get a screenshot of a desecrated item's
+  tooltip and compare.
+- **Item text (advanced copy):** unrevealed `{ Prefix Modifier "Veiled" }` then `Desecrated
+  Prefix`; revealed `{ Desecrated Prefix Modifier "<name>" (Tier: n) }`. Plain Ctrl+C text not
+  yet captured.
+
+**Shape (when promoted):** a Desecrated line in the picker (Any / No / Yes, like Corrupted)
+writing the new condition, and the matching header art if the game draws one.
 
 **Requirements:** TBD
 **Plans:** TBD

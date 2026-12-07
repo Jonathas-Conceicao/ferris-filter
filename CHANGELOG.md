@@ -12,6 +12,39 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+**Item Picker** — hover an item in game, press a hotkey, and turn it
+into a filter rule.
+
+### Added
+
+- **Item picker**: hover an item in your inventory, stash or an item
+  tooltip and press `Ctrl+Shift+F`. FF copies the item and opens a
+  picker over the game, drawn like the game's item tooltip with the
+  item's icon under it. Each line is one property (base, rarity,
+  defences, quality, sockets, stack size, tiers, corrupted): click it
+  to change it, right-click to step back, and pick a style. For now
+  the picker reads English item text only (the game copies items in
+  its own language).
+- The picked item shows up as a `Picked: <base>` rule at the top of
+  the Rules tab while you choose. **Confirm** runs Apply (and the
+  in-game reload when that is on); **Cancel** removes only that rule.
+  The item text stays on your clipboard.
+- An item copied earlier or from another tool opens in the picker
+  with `Ctrl+V` in the FF window.
+- Config tab **Overlay** section: a **Pick item** row to set your own
+  pick hotkey; **Reset to defaults** restores both hotkeys.
+- Item icons from the game ship beside `ff.exe` in the installer and
+  the zip.
+
+### Changed
+
+- FF starts in the system tray instead of opening its window. When
+  the game is running, a small popup says FF is running and names
+  the key that opens it; it fades out on its own, or right-click it.
+- The tray icon tooltip names both hotkeys.
+
 ## [0.7.2] - 2026-10-24
 
 **Small UI Improvements** — alpha style colours, custom style
@@ -111,7 +144,8 @@ strictness selector and a league picker, and can check for updates.
 - Hovering a minimap icon in the style editor (Config tab and Custom
   rules) showed its tooltip twice.
 
-[Unreleased]: https://github.com/Jonathas-Conceicao/ferris-filter/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/Jonathas-Conceicao/ferris-filter/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Jonathas-Conceicao/ferris-filter/releases/tag/v0.8.0
 [0.7.2]: https://github.com/Jonathas-Conceicao/ferris-filter/releases/tag/v0.7.2
 [0.7.1]: https://github.com/Jonathas-Conceicao/ferris-filter/releases/tag/v0.7.1
 [0.7.0]: https://github.com/Jonathas-Conceicao/ferris-filter/releases/tag/v0.7.0

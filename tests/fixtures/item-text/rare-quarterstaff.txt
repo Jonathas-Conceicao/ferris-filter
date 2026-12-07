@@ -1,0 +1,34 @@
+Item Class: Quarterstaves
+Rarity: Rare
+Dire Pole
+Razor Quarterstaff
+--------
+Quality: +25% (augmented)
+Physical Damage: 114-200 (augmented)
+Elemental Damage: 90-137 (fire), 2-264 (lightning)
+Critical Hit Chance: 14.23% (augmented)
+Attacks per Second: 1.40
+--------
+Requires: Level 77, 127 Dex, 50 Int
+--------
+Sockets: S S
+--------
+Item Level: 82
+--------
+Gain 13% of Damage as Extra Chaos Damage (rune)
+50% increased Attack Damage against Rare or Unique Enemies (rune)
+--------
+{ Prefix Modifier "Blasting" (Tier: 3) — Damage, Elemental, Fire, Attack }
+Adds 90(73-97) to 137(112-149) Fire Damage
+{ Desecrated Prefix Modifier "Electrocuting" (Tier: 2) — Damage, Elemental, Lightning, Attack }
+Adds 2(1-16) to 264(239-300) Lightning Damage
+{ Prefix Modifier "Razor-sharp" (Tier: 3) — Damage, Physical, Attack }
+Adds 26(23-35) to 52(39-59) Physical Damage
+{ Suffix Modifier "of Ruin" (Tier: 2) — Attack, Critical }
++4.23(3.81-4.4)% to Critical Hit Chance
+{ Suffix Modifier "of War" (Tier: 1) — Attack }
++5 to Level of all Melee Skills
+{ Crafted Suffix Modifier "of the Essence" — Speed }
+25(20-25)% chance to gain Onslaught on Killing Hits with this Weapon
+--------
+Corrupted

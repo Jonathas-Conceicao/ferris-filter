@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-07",
+  "flavour": "advanced",
+  "item_class": null,
+  "rarity": "Gem",
+  "name": "Mirage Archer",
+  "base_line": null,
+  "base_type": "Mirage Archer",
+  "base_recovery": "gem-name",
+  "item_level": null,
+  "quality": null,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": 14,
+  "defences": null,
+  "refused": null
+}

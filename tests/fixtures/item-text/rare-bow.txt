@@ -1,0 +1,22 @@
+Item Class: Bows
+Rarity: Rare
+Raven Thirst
+Rider Bow
+--------
+Physical Damage: 52-89 (augmented)
+Elemental Damage: 14-25 (cold)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.32 (augmented)
+--------
+Requires: Level 51, 98 Dex
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Cruel" (Tier: 4) — Damage, Physical, Attack }
+62(60-74)% increased Physical Damage
+{ Prefix Modifier "Frozen" (Tier: 6) — Damage, Elemental, Cold, Attack }
+Adds 14(12-17) to 25(20-28) Cold Damage
+{ Suffix Modifier "of Skill" (Tier: 5) — Attack, Speed }
+10(8-10)% increased Attack Speed
+{ Suffix Modifier "of the Fox" (Tier: 6) — Attribute }
++16(13-16) to Dexterity

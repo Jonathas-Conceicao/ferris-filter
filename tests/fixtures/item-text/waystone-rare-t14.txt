@@ -1,0 +1,22 @@
+Item Class: Waystones
+Rarity: Rare
+Hollow Passage
+Waystone (Tier 14)
+--------
+Revives Available: 1 (augmented)
+Pack Size: +18% (augmented)
+Magic Monsters: +35% (augmented)
+Waystone Drop Chance: +60% (augmented)
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Burning" (Tier: 1) }
+Area has patches of Ignited Ground — Unscalable Value
+{ Prefix Modifier "Frigid" (Tier: 2) }
+Monsters deal 24(20-30)% of Damage as Extra Cold
+{ Suffix Modifier "of Toughness" (Tier: 1) }
+Monsters have 45(40-49)% increased Life
+{ Suffix Modifier "of Starvation" (Tier: 2) }
+Players have 20(15-25)% less Recovery Rate of Life and Energy Shield
+--------
+Place in a Map Device to open a Map. A Waystone is consumed on use.

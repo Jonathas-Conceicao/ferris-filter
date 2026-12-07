@@ -1,0 +1,18 @@
+Item icons
+==========
+
+The item inventory icons in item-icons.pack belong to Grinding Gear
+Games. FerrisFilter's ff-art tool extracted them from the Path of
+Exile 2 game files and shrank them for use in the overlay.
+
+They are not covered by FerrisFilter's licence (GPL). They remain
+the property of Grinding Gear Games and are used only to show what
+an item looks like.
+
+FerrisFilter is not affiliated with or endorsed by Grinding Gear
+Games.
+
+The icons will be removed on request.
+
+FerrisFilter works without them: when item-icons.pack is missing,
+a plain frame is shown instead.

@@ -485,6 +485,55 @@ pub fn chip_list(
     outcome
 }
 
+/// Draws `galley` as selectable, copyable text in `rect` (already allocated by the caller).
+/// In a disabled Ui (a read-only economy rule) only this text is drawn in a fresh enabled Ui in
+/// the same layer, so selection works and every other control stays disabled.
+pub(crate) fn selectable_text(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    rect: egui::Rect,
+    galley: std::sync::Arc<egui::Galley>,
+) -> egui::Response {
+    #[cfg(test)]
+    let text = galley.text().to_owned();
+    // The caller owns any tooltip (a cut entry's full name), so the label adds none of its own.
+    let label = egui::Label::new(egui::WidgetText::Galley(galley))
+        .selectable(true)
+        .show_tooltip_when_elided(false);
+    let response = if ui.is_enabled() || !ui.is_visible() || ui.is_sizing_pass() {
+        // A child that does not advance the parent's cursor: the caller already allocated
+        // `rect`, and advancing again would start a new row in a wrapping layout. It inherits
+        // an invisible or sizing pass, so such a pass never gets an interactive label.
+        let mut child = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(rect));
+        child.add(label)
+    } else {
+        // Fresh enabled Ui: carries the parent's layer, clip, style, opacity (every disable
+        // and fade above it) and accessibility parent, nothing else.
+        let mut child = egui::Ui::new(
+            ui.ctx().clone(),
+            id,
+            egui::UiBuilder::new()
+                .layer_id(ui.layer_id())
+                .max_rect(rect)
+                .style(ui.style().clone())
+                .accessibility_parent(ui.unique_id()),
+        );
+        child.set_clip_rect(ui.clip_rect());
+        child.set_opacity(ui.opacity());
+        child.add(label)
+    };
+    #[cfg(test)]
+    SELECTABLE_RECTS.with(|m| m.borrow_mut().push((text, response.rect)));
+    response
+}
+
+// Test support: where each selectable text was last laid out.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SELECTABLE_RECTS: std::cell::RefCell<Vec<(String, egui::Rect)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// A vertical list: one row per entry (value on the left, its own remove X flush right) in a
 /// scroll area capped at `max_rows` rows, then the shared add field. No counter line.
 pub fn string_list(
@@ -512,7 +561,7 @@ pub fn string_list(
             ui.spacing_mut().item_spacing.y = 0.0;
             crate::skin::widgets::ff_scroll_area(ui, &skin, id.with("scroll"), |ui| {
                 for (index, item) in items.iter().enumerate() {
-                    let (rect, row) = ui.allocate_exact_size(
+                    let (rect, _) = ui.allocate_exact_size(
                         egui::vec2(ui.available_width(), ROW_H),
                         egui::Sense::hover(),
                     );
@@ -530,14 +579,14 @@ pub fn string_list(
                     job.wrap.max_rows = 1;
                     job.wrap.break_anywhere = true;
                     let galley = ui.painter().layout_job(job);
-                    ui.painter().galley(
+                    let text_rect = egui::Rect::from_min_size(
                         egui::pos2(rect.min.x + 8.0, rect.center().y - galley.size().y / 2.0),
-                        galley,
-                        pal::VALUE,
+                        galley.size(),
                     );
-                    // Also in a disabled Ui (a read-only economy rule), where the full name is the
-                    // only way to read a cut entry.
-                    row.on_hover_text(item).on_disabled_hover_text(item);
+                    // The label sits on top of the row, so it owns the tooltip (also in a
+                    // disabled Ui, where the full name is the only way to read a cut entry).
+                    selectable_text(ui, id.with(("sel", index)), text_rect, galley)
+                        .on_hover_text(item);
                     let label = format!("Remove {item}");
                     ui.scope_builder(egui::UiBuilder::new().max_rect(x_rect), |ui| {
                         if remove_x_button_with_id(ui, id.with(("x", index)), &label).clicked() {
@@ -1608,5 +1657,285 @@ mod tests {
             slot_frame(&ctx, click_events(none.center()), cur),
             SlotRgba::Cleared
         );
+    }
+
+    // ---- Selectable quoted-list entries ----
+
+    /// Drags from `p0` to `p1` across frames, then sends Ctrl+C in a last frame and returns the
+    /// text egui asked the OS to copy. `draw` runs every frame.
+    fn drag_copy(
+        ctx: &egui::Context,
+        p0: Pos2,
+        p1: Pos2,
+        mut draw: impl FnMut(&mut egui::Ui),
+    ) -> String {
+        let screen = Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 400.0)));
+        let m = Modifiers::default();
+        let frames: Vec<Vec<Event>> = vec![
+            vec![Event::PointerMoved(p0)],
+            vec![Event::PointerButton {
+                pos: p0,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: m,
+            }],
+            vec![Event::PointerMoved(p1)],
+            vec![Event::PointerButton {
+                pos: p1,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: m,
+            }],
+            vec![Event::Copy],
+        ];
+        let mut copied = String::new();
+        for events in frames {
+            let raw = RawInput {
+                screen_rect: screen,
+                events,
+                ..Default::default()
+            };
+            let out = ctx.run_ui(raw, |ui| draw(ui));
+            copied.clear();
+            for cmd in &out.platform_output.commands {
+                if let egui::OutputCommand::CopyText(t) = cmd {
+                    copied.push_str(t);
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        copied
+    }
+
+    /// Row-0 drag endpoints for a `string_list` drawn at the origin: just inside the text start
+    /// and well past the text end (left of the X).
+    fn row0_drag(ctx: &egui::Context, items: &[String], disabled: bool) -> (Pos2, Pos2) {
+        let mut x_id = egui::Id::NULL;
+        let mut left = 0.0_f32;
+        ctx.run_ui(RawInput::default(), |ui| {
+            left = ui.cursor().min.x;
+            x_id = salted_id(ui, "list").with(("x", 0usize));
+            if disabled {
+                ui.scope(|ui| {
+                    ui.visuals_mut().disabled_alpha = 0.6;
+                    ui.disable();
+                    x_id = salted_id(ui, "list").with(("x", 0usize));
+                    string_list(ui, "list", items, "hint", 7);
+                });
+            } else {
+                string_list(ui, "list", items, "hint", 7);
+            }
+        })
+        .drop_without_applying_deltas();
+        let x = X_RECTS.with(|m| m.borrow().get(&x_id).copied().unwrap_or(Rect::NOTHING));
+        let y = x.center().y;
+        (Pos2::new(left + 9.0, y), Pos2::new(x.min.x - 4.0, y))
+    }
+
+    #[test]
+    fn spike_plain_label_in_disabled_ui_copies_nothing() {
+        for (disabled, expected) in [(false, "Chaos Orb"), (true, "")] {
+            let ctx = headless_ctx();
+            let draw = |ui: &mut egui::Ui| {
+                if disabled {
+                    ui.scope(|ui| {
+                        ui.disable();
+                        ui.add(egui::Label::new("Chaos Orb").selectable(true));
+                    });
+                } else {
+                    ui.add(egui::Label::new("Chaos Orb").selectable(true));
+                }
+            };
+            let mut rect = Rect::NOTHING;
+            ctx.run_ui(RawInput::default(), |ui| {
+                rect = ui.add(egui::Label::new("Chaos Orb").selectable(true)).rect;
+            })
+            .drop_without_applying_deltas();
+            let y = rect.center().y;
+            let got = drag_copy(
+                &ctx,
+                Pos2::new(rect.min.x + 1.0, y),
+                Pos2::new(rect.max.x + 30.0, y),
+                draw,
+            );
+            assert_eq!(got, expected, "disabled = {disabled}");
+        }
+    }
+
+    #[test]
+    fn string_list_entry_is_selectable() {
+        let ctx = headless_ctx();
+        let items = chip_items();
+        let (p0, p1) = row0_drag(&ctx, &items, false);
+        let mut out = ChipListOutcome::default();
+        let got = drag_copy(&ctx, p0, p1, |ui| {
+            out = string_list(ui, "list", &items, "hint", 7);
+        });
+        assert_eq!(got, items[0]);
+        assert_eq!(out, ChipListOutcome::default());
+        assert_eq!(ctx.memory(|m| m.focused()), None);
+    }
+
+    #[test]
+    fn string_list_entry_is_selectable_read_only() {
+        let ctx = headless_ctx();
+        let items = chip_items();
+        let (p0, p1) = row0_drag(&ctx, &items, true);
+        let mut out = ChipListOutcome::default();
+        let got = drag_copy(&ctx, p0, p1, |ui| {
+            ui.scope(|ui| {
+                ui.visuals_mut().disabled_alpha = 0.6;
+                ui.disable();
+                out = string_list(ui, "list", &items, "hint", 7);
+            });
+        });
+        assert_eq!(got, items[0]);
+        assert_eq!(out, ChipListOutcome::default());
+        assert_eq!(ctx.memory(|m| m.focused()), None);
+    }
+
+    #[test]
+    fn string_list_read_only_controls_stay_inert() {
+        let ctx = headless_ctx();
+        let items = chip_items();
+        let mut x_id = egui::Id::NULL;
+        let draw = |ui: &mut egui::Ui, x_id: &mut egui::Id| {
+            let mut out = ChipListOutcome::default();
+            ui.scope(|ui| {
+                *x_id = salted_id(ui, "list").with(("x", 1usize));
+                ui.visuals_mut().disabled_alpha = 0.6;
+                ui.disable();
+                out = string_list(ui, "list", &items, "hint", 7);
+            });
+            out
+        };
+        ctx.run_ui(RawInput::default(), |ui| {
+            draw(ui, &mut x_id);
+        })
+        .drop_without_applying_deltas();
+        let rect = X_RECTS.with(|m| m.borrow().get(&x_id).copied().unwrap_or(Rect::NOTHING));
+        assert_eq!(rect.size(), egui::vec2(24.0, 24.0));
+        let mut out = ChipListOutcome::default();
+        ctx.run_ui(click_at(rect.center()), |ui| {
+            out = draw(ui, &mut x_id);
+        })
+        .drop_without_applying_deltas();
+        assert_eq!(out.removed, None);
+        // A click on the add field (below the rows) never focuses it.
+        let below = Pos2::new(rect.min.x - 100.0, rect.max.y + 3.0 * 28.0 + 14.0);
+        ctx.run_ui(click_at(below), |ui| {
+            draw(ui, &mut x_id);
+        })
+        .drop_without_applying_deltas();
+        assert_eq!(ctx.memory(|m| m.focused()), None);
+    }
+
+    #[test]
+    fn string_list_long_entry_copies_full_name() {
+        let ctx = headless_ctx();
+        let long: String = (0..120)
+            .map(|i| char::from(b'a' + (i % 26) as u8))
+            .collect();
+        let items = vec![long.clone()];
+        let (p0, p1) = row0_drag(&ctx, &items, false);
+        let got = drag_copy(&ctx, p0, p1, |ui| {
+            string_list(ui, "list", &items, "hint", 7);
+        });
+        assert_eq!(got, long);
+    }
+
+    /// An invisible parent (a measuring pass) never gets an enabled, interactive label.
+    #[test]
+    fn selectable_text_in_invisible_ui_is_inert() {
+        let ctx = headless_ctx();
+        ctx.run_ui(RawInput::default(), |ui| {
+            ui.scope_builder(egui::UiBuilder::new().invisible(), |ui| {
+                let galley =
+                    ui.painter()
+                        .layout_no_wrap("Chaos Orb".to_owned(), regular(15.0), pal::VALUE);
+                let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+                selectable_text(ui, egui::Id::new("inv"), rect, galley);
+            });
+        })
+        .drop_without_applying_deltas();
+        let enabled = ctx.viewport(|v| {
+            v.prev_pass
+                .widgets
+                .layers()
+                .flat_map(|(_, w)| w.iter().copied())
+                .filter(|w| w.enabled && w.sense.interactive())
+                .count()
+        });
+        assert_eq!(enabled, 0);
+    }
+
+    /// Hovering a cut entry shows its full name in exactly one tooltip, editable or read-only.
+    #[test]
+    fn string_list_cut_entry_shows_one_tooltip() {
+        for disabled in [false, true] {
+            let ctx = headless_ctx();
+            ctx.global_style_mut(|s| s.interaction.tooltip_delay = 0.0);
+            let long: String = (0..120)
+                .map(|i| char::from(b'a' + (i % 26) as u8))
+                .collect();
+            let items = vec![long];
+            // A narrow screen, so the entry is cut.
+            let frame = |events: Vec<Event>| {
+                let raw = RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(460.0, 900.0))),
+                    events,
+                    ..Default::default()
+                };
+                ctx.run_ui(raw, |ui| {
+                    if disabled {
+                        ui.scope(|ui| {
+                            ui.visuals_mut().disabled_alpha = 0.6;
+                            ui.disable();
+                            string_list(ui, "list", &items, "hint", 7);
+                        });
+                    } else {
+                        string_list(ui, "list", &items, "hint", 7);
+                    }
+                })
+                .drop_without_applying_deltas();
+            };
+            SELECTABLE_RECTS.with(|m| m.borrow_mut().clear());
+            frame(vec![]);
+            let label = SELECTABLE_RECTS.with(|m| m.borrow()[0].1);
+            assert!(label.width() < 460.0, "entry is cut: {label:?}");
+            frame(vec![Event::PointerMoved(label.center())]);
+            for _ in 0..3 {
+                frame(vec![]);
+            }
+            let tips = ctx.memory(|m| {
+                m.areas()
+                    .visible_layer_ids()
+                    .into_iter()
+                    .filter(|l| l.order == egui::Order::Tooltip)
+                    .count()
+            });
+            assert_eq!(tips, 1, "disabled = {disabled}");
+        }
+    }
+
+    #[test]
+    fn string_list_entry_label_does_not_overlap_x() {
+        let ctx = headless_ctx();
+        let items = chip_items();
+        let mut x_ids = Vec::new();
+        SELECTABLE_RECTS.with(|m| m.borrow_mut().clear());
+        ctx.run_ui(RawInput::default(), |ui| {
+            for i in 0..items.len() {
+                x_ids.push(salted_id(ui, "list").with(("x", i)));
+            }
+            string_list(ui, "list", &items, "hint", 7);
+        })
+        .drop_without_applying_deltas();
+        let labels = SELECTABLE_RECTS.with(|m| m.borrow().clone());
+        assert_eq!(labels.len(), items.len());
+        for (i, (_, label)) in labels.iter().enumerate() {
+            let x = X_RECTS.with(|m| m.borrow().get(&x_ids[i]).copied().unwrap());
+            assert!(label.max.x < x.min.x, "entry {i}: {label:?} vs {x:?}");
+        }
     }
 }

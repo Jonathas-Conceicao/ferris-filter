@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-11 (1.0 class Daggers)",
+  "flavour": "advanced",
+  "item_class": "Daggers",
+  "rarity": "Magic",
+  "name": "Glass Shank of the Lynx",
+  "base_line": null,
+  "base_type": "Glass Shank",
+  "base_recovery": "magic-name",
+  "item_level": 30,
+  "quality": null,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

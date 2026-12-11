@@ -1,0 +1,15 @@
+Item Class: Crest Shields
+Rarity: Rare
+Storm Bastion
+Blazon Crest Shield
+--------
+Block chance: 27%
+Armour: 98
+Energy Shield: 31
+--------
+Requires: Level 65, 54 Str, 54 Int
+--------
+Item Level: 70
+--------
+{ Prefix Modifier "Fortified" (Tier: 3) — Defences }
+42(38-46)% increased Armour

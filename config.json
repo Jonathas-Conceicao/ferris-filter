@@ -12,10 +12,14 @@
   },
 
   "weaponClasses": [
-    "Bows", "Crossbows", "Foci", "One Hand Maces", "Quivers", "Quarterstaves",
-    "Sceptres", "Spears", "Talismans", "Staves", "Two Hand Maces", "Wands"
+    "Bows", "Crossbows", "Daggers", "Foci", "One Hand Maces", "One Hand Swords",
+    "Quivers", "Quarterstaves", "Sceptres", "Spears", "Talismans", "Staves",
+    "Traps", "Two Hand Maces", "Two Hand Swords", "Wands"
   ],
-  "armourClasses": ["Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Bucklers"],
+  "armourClasses": [
+    "Body Armours", "Helmets", "Gloves", "Boots", "Tower Shields", "Crest Shields",
+    "Targes", "Bucklers"
+  ],
   "flaskCharmClasses": ["Life Flasks", "Mana Flasks", "Charms"],
   "jewelleryClasses": ["Rings", "Amulets", "Belts", "Jewels"],
 
@@ -27,11 +31,16 @@
   "classGroups": {
     "buildWeapons": ["Staves", "Wands", "Foci"],
     "buildArmour":  ["Body Armours", "Helmets", "Gloves", "Boots"],
-    "allArmour":    ["Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Bucklers"],
+    "allArmour": [
+      "Body Armours", "Helmets", "Gloves", "Boots", "Tower Shields", "Crest Shields",
+      "Targes", "Bucklers"
+    ],
     "allGear": [
-      "Bows", "Crossbows", "Foci", "One Hand Maces", "Quivers", "Quarterstaves",
-      "Sceptres", "Spears", "Talismans", "Staves", "Two Hand Maces", "Wands",
-      "Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Bucklers"
+      "Bows", "Crossbows", "Daggers", "Foci", "One Hand Maces", "One Hand Swords",
+      "Quivers", "Quarterstaves", "Sceptres", "Spears", "Talismans", "Staves",
+      "Traps", "Two Hand Maces", "Two Hand Swords", "Wands",
+      "Body Armours", "Helmets", "Gloves", "Boots", "Tower Shields", "Crest Shields",
+      "Targes", "Bucklers"
     ],
     "flaskCharm": ["Life Flasks", "Mana Flasks", "Charms"]
   },

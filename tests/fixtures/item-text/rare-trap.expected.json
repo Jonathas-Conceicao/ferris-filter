@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-11 (1.0 class Traps)",
+  "flavour": "advanced",
+  "item_class": "Traps",
+  "rarity": "Rare",
+  "name": "Viper Snare",
+  "base_line": "Jaw Trap",
+  "base_type": "Jaw Trap",
+  "base_recovery": "second-line",
+  "item_level": 40,
+  "quality": null,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

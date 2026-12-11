@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-11 (1.0 class One Hand Swords)",
+  "flavour": "advanced",
+  "item_class": "One Hand Swords",
+  "rarity": "Rare",
+  "name": "Grim Edge",
+  "base_line": "Broadsword",
+  "base_type": "Broadsword",
+  "base_recovery": "second-line",
+  "item_level": 45,
+  "quality": 8,
+  "rune_sockets": 2,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

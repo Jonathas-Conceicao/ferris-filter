@@ -597,6 +597,33 @@
       "div": null
     },
     {
+      "name": "Sevira's First Signet",
+      "baseType": "Sevira's First Signet",
+      "class": "Pinnacle Keys",
+      "category": "Map Fragments & Pinnacle Keys",
+      "exalt": 20,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Sevira's Second Signet",
+      "baseType": "Sevira's Second Signet",
+      "class": "Pinnacle Keys",
+      "category": "Map Fragments & Pinnacle Keys",
+      "exalt": 20,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Sevira's Third Signet",
+      "baseType": "Sevira's Third Signet",
+      "class": "Pinnacle Keys",
+      "category": "Map Fragments & Pinnacle Keys",
+      "exalt": 20,
+      "chaos": null,
+      "div": null
+    },
+    {
       "name": "Kulemak's Invitation",
       "baseType": "Kulemak's Invitation",
       "class": "Map Fragments",
@@ -824,15 +851,6 @@
     {
       "name": "Omen of the Ancients",
       "baseType": "Omen of the Ancients",
-      "class": "Omen",
-      "category": "Omens",
-      "exalt": 20,
-      "chaos": null,
-      "div": null
-    },
-    {
-      "name": "Omen of Chaotic Monsters",
-      "baseType": "Omen of Chaotic Monsters",
       "class": "Omen",
       "category": "Omens",
       "exalt": 20,
@@ -1488,15 +1506,6 @@
       "div": null
     },
     {
-      "name": "Omen of Chaotic Quantity",
-      "baseType": "Omen of Chaotic Quantity",
-      "class": "Omen",
-      "category": "Omens",
-      "exalt": 2.5,
-      "chaos": null,
-      "div": null
-    },
-    {
       "name": "Omen of Secret Compartments",
       "baseType": "Omen of Secret Compartments",
       "class": "Omen",
@@ -1508,15 +1517,6 @@
     {
       "name": "Omen of Sinistral Necromancy",
       "baseType": "Omen of Sinistral Necromancy",
-      "class": "Omen",
-      "category": "Omens",
-      "exalt": 2.5,
-      "chaos": null,
-      "div": null
-    },
-    {
-      "name": "Omen of Chaotic Rarity",
-      "baseType": "Omen of Chaotic Rarity",
       "class": "Omen",
       "category": "Omens",
       "exalt": 2.5,
@@ -1605,6 +1605,15 @@
       "div": null
     },
     {
+      "name": "Soul Core of Vizoma",
+      "baseType": "Soul Core of Vizoma",
+      "class": "Augment",
+      "category": "Soul Cores",
+      "exalt": 2.5,
+      "chaos": null,
+      "div": null
+    },
+    {
       "name": "Twilight Reliquary Key",
       "baseType": "Twilight Reliquary Key",
       "class": "Vault Keys",
@@ -1650,6 +1659,15 @@
       "div": null
     },
     {
+      "name": "Mark of Silas",
+      "baseType": "Mark of Silas",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 1,
+      "chaos": null,
+      "div": null
+    },
+    {
       "name": "Gnawed Jawbone",
       "baseType": "Gnawed Jawbone",
       "class": "Stackable Currency",
@@ -1688,6 +1706,69 @@
     {
       "name": "Lesser Jeweller's Orb",
       "baseType": "Lesser Jeweller's Orb",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.2,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Sovereign Iron",
+      "baseType": "Sovereign Iron",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.2,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Undying Hide",
+      "baseType": "Undying Hide",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.2,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Eternal Gold",
+      "baseType": "Eternal Gold",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.2,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Bloodvial of Komaki",
+      "baseType": "Bloodvial of Komaki",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.2,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Bloodvial of Eldra",
+      "baseType": "Bloodvial of Eldra",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.2,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Bloodvial of Rithva",
+      "baseType": "Bloodvial of Rithva",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.2,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Bloodvial of Sevira",
+      "baseType": "Bloodvial of Sevira",
       "class": "Stackable Currency",
       "category": "Currency",
       "exalt": 0.2,
@@ -1758,6 +1839,42 @@
       "div": null
     },
     {
+      "name": "Sanguine Iron",
+      "baseType": "Sanguine Iron",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.1,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Incurable Hide",
+      "baseType": "Incurable Hide",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.1,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Auric Gold",
+      "baseType": "Auric Gold",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.1,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Raw Bloodstone",
+      "baseType": "Raw Bloodstone",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.1,
+      "chaos": null,
+      "div": null
+    },
+    {
       "name": "Regal Orb",
       "baseType": "Regal Orb",
       "class": "Stackable Currency",
@@ -1805,6 +1922,60 @@
     {
       "name": "Regal Shard",
       "baseType": "Regal Shard",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.05,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Crimson Iron",
+      "baseType": "Crimson Iron",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.05,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Crimson Copper",
+      "baseType": "Crimson Copper",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.05,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Scarlet Hide",
+      "baseType": "Scarlet Hide",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.05,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Crimson Leather",
+      "baseType": "Crimson Leather",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.05,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Vermilion Gold",
+      "baseType": "Vermilion Gold",
+      "class": "Stackable Currency",
+      "category": "Currency",
+      "exalt": 0.05,
+      "chaos": null,
+      "div": null
+    },
+    {
+      "name": "Crimson Silver",
+      "baseType": "Crimson Silver",
       "class": "Stackable Currency",
       "category": "Currency",
       "exalt": 0.05,

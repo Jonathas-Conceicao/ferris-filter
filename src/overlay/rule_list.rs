@@ -1881,6 +1881,9 @@ pub(crate) mod economy_browse {
         pub actions: Vec<RowAction>,
         /// Enabled interactive widgets found inside an expanded body (must be none).
         pub enabled_in_body: Vec<Rect>,
+        /// Selectable name labels found in an expanded body: the one enabled widget kind allowed
+        /// there (they copy text and edit nothing).
+        pub selectable_in_body: usize,
         /// Disabled interactive widgets found inside the bodies (the drawn controls).
         pub disabled_in_body: usize,
         /// Frames that ended with a popup open or a widget focused.
@@ -2050,9 +2053,13 @@ pub(crate) mod economy_browse {
                 last_expanded: Some(row.id),
                 ..Default::default()
             };
+            crate::overlay::widgets::SELECTABLE_RECTS.with(|m| m.borrow_mut().clear());
             for _ in 0..3 {
                 frame(&ctx, vec![], wf, row, &mut list, &mut report);
             }
+            // Only the text `selectable_text` drew for this row may be enabled.
+            let selectable: Vec<egui::Rect> = crate::overlay::widgets::SELECTABLE_RECTS
+                .with(|m| m.borrow().iter().map(|(_, r)| *r).collect());
             let widgets: Vec<egui::WidgetRect> = ctx.viewport(|v| {
                 v.prev_pass
                     .widgets
@@ -2062,7 +2069,9 @@ pub(crate) mod economy_browse {
                     .collect()
             });
             for w in &widgets {
-                if w.enabled {
+                if w.enabled && selectable.contains(&w.rect) {
+                    report.selectable_in_body += 1;
+                } else if w.enabled {
                     report.enabled_in_body.push(w.rect);
                 } else {
                     report.disabled_in_body += 1;
@@ -3608,6 +3617,77 @@ Show
     }
 
     #[test]
+    fn economy_entry_is_selectable() {
+        let text = economy_browse::rich_economy_text();
+        let wf = WorkingFilter::from_text(&text);
+        let row = &wf.economy_rows()[0];
+        let ctx = egui::Context::default();
+        crate::skin::fonts::install(&ctx);
+        let mut list = ListUi {
+            expanded: Some(row.id),
+            last_expanded: Some(row.id),
+            ..Default::default()
+        };
+        let mut actions = Vec::new();
+        let mut frame = |events: Vec<Event>, list: &mut ListUi| {
+            let raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(535.0, 2400.0))),
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(raw, |ui| {
+                let area = Rect::from_min_size(Pos2::ZERO, vec2(535.0, 2400.0));
+                let mut child = ui.new_child(UiBuilder::new().max_rect(area));
+                actions.extend(draw_economy_row(&mut child, &wf, None, row, 0, list));
+            })
+        };
+        crate::overlay::widgets::SELECTABLE_RECTS.with(|m| m.borrow_mut().clear());
+        for _ in 0..3 {
+            frame(vec![], &mut list).drop_without_applying_deltas();
+        }
+        let r = crate::overlay::widgets::SELECTABLE_RECTS.with(|m| {
+            m.borrow()
+                .iter()
+                .rev()
+                .find(|(t, _)| t == "Chaos Orb")
+                .map(|(_, r)| *r)
+                .expect("Chaos Orb entry drawn")
+        });
+        let y = r.center().y;
+        let (p0, p1) = (Pos2::new(r.min.x + 1.0, y), Pos2::new(r.max.x - 1.0, y));
+        let m = Modifiers::default();
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: m,
+        };
+        let mut copied = String::new();
+        for events in [
+            vec![Event::PointerMoved(p0)],
+            vec![button(p0, true)],
+            vec![Event::PointerMoved(p1)],
+            vec![button(p1, false)],
+            vec![Event::Copy],
+        ] {
+            let out = frame(events, &mut list);
+            copied.clear();
+            for cmd in &out.platform_output.commands {
+                if let egui::OutputCommand::CopyText(t) = cmd {
+                    copied.push_str(t);
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        assert_eq!(copied, "Chaos Orb");
+        assert!(actions.is_empty(), "{actions:?}");
+        assert!(!egui::Popup::is_any_open(&ctx));
+        assert_eq!(ctx.memory(|m| m.focused()), None);
+        assert_eq!(wf.text(), text);
+        assert!(!wf.is_dirty());
+    }
+
+    #[test]
     fn browsing_economy_rules_changes_nothing() {
         let text = economy_browse::rich_economy_text();
         let wf = WorkingFilter::from_text(&text);
@@ -3620,6 +3700,7 @@ Show
             "enabled controls in a read-only body: {:?}",
             report.enabled_in_body
         );
+        assert_eq!(report.selectable_in_body, 12, "{report:?}");
         // Conditions, lists, operators, swatches, sliders, checks and pickers were all drawn.
         assert!(report.disabled_in_body > 40, "{report:?}");
         assert_eq!(

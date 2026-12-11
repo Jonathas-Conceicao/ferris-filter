@@ -57,7 +57,7 @@ proof of what the game prints.
 | `negative-plain-sentence.txt` | reconstructed | not item text, must be refused |
 | `negative-truncated-header.txt` | reconstructed | header only, must be refused |
 | `normal-helmet-superior.txt` | reconstructed | written for FerrisFilter, 2026-12-07 |
-| `normal-shield.txt` | reconstructed | written for FerrisFilter, 2026-12-07 |
+| `normal-shield.txt` | reconstructed | written for FerrisFilter, 2026-12-11 (1.0 class Targes) |
 | `quest-item.txt` | reconstructed | invented wording |
 | `rare-amulet-enchant.txt` | reconstructed | written for FerrisFilter, 2026-12-07 (enchant, implicit, fractured) |
 | `rare-body-armour-sockets.txt` | reconstructed | written for FerrisFilter, 2026-12-07 |
@@ -88,6 +88,12 @@ proof of what the game prints.
 | `unique-focus-plain.txt` | reconstructed | plain flavour, made by script from unique-focus |
 | `waystone-rare-t14.txt` | reconstructed | written for FerrisFilter, 2026-12-07 |
 | `waystone-rare-t16-corrupted.txt` | reconstructed | written for FerrisFilter, 2026-12-07 (synthetic: every waystone property line at once) |
+| `rare-one-hand-sword-sockets.txt` | reconstructed | written for FerrisFilter, 2026-12-11 (1.0 class One Hand Swords) |
+| `normal-two-hand-sword-superior.txt` | reconstructed | written for FerrisFilter, 2026-12-11 (1.0 class Two Hand Swords) |
+| `magic-dagger.txt` | reconstructed | written for FerrisFilter, 2026-12-11 (1.0 class Daggers) |
+| `rare-trap.txt` | reconstructed | written for FerrisFilter, 2026-12-11 (1.0 class Traps) |
+| `normal-tower-shield.txt` | reconstructed | written for FerrisFilter, 2026-12-11 (1.0 class Tower Shields) |
+| `rare-crest-shield.txt` | reconstructed | written for FerrisFilter, 2026-12-11 (1.0 class Crest Shields) |
 
 ## Plain Ctrl+C vs advanced copy
 
@@ -121,6 +127,9 @@ Ctrl+C first and Ctrl+Alt+C second where it matters:
 13. a corrupted item
 14. a ground label (with and without Alt held; it is not yet known
     whether Ctrl+C works on one)
+15. one item of each 1.0 class: One Hand Swords, Two Hand Swords,
+    Daggers, Traps, Tower Shields, Crest Shields, Targes (the
+    samples are reconstructions)
 
 How: hover the item in the inventory or stash and press Ctrl+C
 (plain). Paste into a new file in this folder, keep CRLF (check

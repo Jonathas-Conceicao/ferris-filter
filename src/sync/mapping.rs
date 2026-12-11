@@ -157,9 +157,17 @@ pub fn normalize_item_class(raw: &str) -> String {
         ("Focus", "Foci"),
         ("OneHandMace", "One Hand Maces"),
         ("TwoHandMace", "Two Hand Maces"),
+        // 1.0 classes: the RePoE PascalCase names are guessed from the 1.0 Item Filter
+        // Information page and are to be checked against data mined from the client.
+        ("OneHandSword", "One Hand Swords"),
+        ("TwoHandSword", "Two Hand Swords"),
+        ("Dagger", "Daggers"),
+        ("Trap", "Traps"),
         // Off-hands
         ("Quiver", "Quivers"),
-        ("Shield", "Shields"),
+        ("TowerShield", "Tower Shields"),
+        ("CrestShield", "Crest Shields"),
+        ("Targe", "Targes"),
         ("Buckler", "Bucklers"),
         // Jewellery
         ("Ring", "Rings"),
@@ -236,6 +244,23 @@ mod tests {
     #[test]
     fn normalize_two_hand_mace() {
         assert_eq!(normalize_item_class("TwoHandMace"), "Two Hand Maces");
+    }
+
+    #[test]
+    fn normalize_1_0_classes() {
+        for (raw, want) in [
+            ("OneHandSword", "One Hand Swords"),
+            ("TwoHandSword", "Two Hand Swords"),
+            ("Dagger", "Daggers"),
+            ("Trap", "Traps"),
+            ("TowerShield", "Tower Shields"),
+            ("CrestShield", "Crest Shields"),
+            ("Targe", "Targes"),
+        ] {
+            assert_eq!(normalize_item_class(raw), want, "{raw}");
+        }
+        // `Shields` is no longer a filter class in 1.0: nothing maps to it.
+        assert_ne!(normalize_item_class("Shield"), "Shields");
     }
 
     #[test]

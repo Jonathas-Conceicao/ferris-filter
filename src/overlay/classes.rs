@@ -93,6 +93,54 @@ mod tests {
     }
 
     #[test]
+    fn one_point_oh_classes_are_in_the_catalog() {
+        let cat = ClassCatalog::from_config(&committed());
+        let group = |label: &str| {
+            cat.groups()
+                .iter()
+                .find(|g| g.0 == label)
+                .unwrap()
+                .1
+                .clone()
+        };
+        assert_eq!(
+            group("WEAPONS"),
+            [
+                "Bows",
+                "Crossbows",
+                "Daggers",
+                "Foci",
+                "One Hand Maces",
+                "One Hand Swords",
+                "Quivers",
+                "Quarterstaves",
+                "Sceptres",
+                "Spears",
+                "Talismans",
+                "Staves",
+                "Traps",
+                "Two Hand Maces",
+                "Two Hand Swords",
+                "Wands"
+            ]
+        );
+        assert_eq!(
+            group("ARMOUR"),
+            [
+                "Body Armours",
+                "Helmets",
+                "Gloves",
+                "Boots",
+                "Tower Shields",
+                "Crest Shields",
+                "Targes",
+                "Bucklers"
+            ]
+        );
+        assert!(!cat.contains("Shields"));
+    }
+
+    #[test]
     fn no_class_literals_outside_tests() {
         let src = include_str!("classes.rs");
         let prod = src.split("#[cfg(test)]").next().unwrap();

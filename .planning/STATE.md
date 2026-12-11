@@ -1,16 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v0.8.0
-milestone_name: Item Picker
+milestone: v0.8.1
+milestone_name: New 1.0 Item Classes
 status: complete
-stopped_at: v0.8.0 milestone complete (shipped 2026-12-07)
-last_updated: "2026-12-07T18:00:00.000Z"
-last_activity: 2026-12-07 -- v0.8.0 milestone archived on the milestone branch (merge and tag v0.8.0 still to do)
+stopped_at: v0.8.1 shipped (57 and 59 human UAT pending)
+last_updated: "2026-12-11T09:00:00.000Z"
+last_activity: 2026-12-11 -- Phase 60 Release Review complete
 progress:
-  total_phases: 6
-  completed_phases: 6
-  total_plans: 27
-  completed_plans: 27
+  total_phases: 4
+  completed_phases: 4
+  total_plans: 6
+  completed_plans: 6
   percent: 100
 ---
 
@@ -18,23 +18,23 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-07)
+See: .planning/PROJECT.md (updated 2026-12-10)
 
 **Core value:** `generate` turns the config into a correct, deterministic PoE2 loot filter.
-**Current focus:** Planning the next milestone (`/gsd-new-milestone`)
+**Current focus:** Phase 60 — Release Review (complete); next: milestone audit and completion
 
 ## Current Position
 
-Milestone: v0.8.0 Item Picker — ✅ shipped 2026-12-07
-(Phases 51-56, 27 plans; archived to `milestones/v0.8.0-*`).
-Status: Between milestones; the squash-merge to `main` and the `v0.8.0` tag are still to do.
-Last activity: 2026-12-07 -- v0.8.0 milestone complete
+Phase: 60 (Release Review) — COMPLETE (57 and 59 executed, human UAT pending; 58 complete)
+Plan: 1 of 1
+Status: v0.8.1 shipped 2026-12-11 (audit passed); next: author UAT, then /gsd-new-milestone
+Last activity: 2026-12-11 -- Phase 60 Release Review complete
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 239 (v0.1: 14 · v0.2: 7 · v0.3: 5 · v0.4: 16 · v0.5: 71 · v0.6: 30 · v0.7: 45 · v0.7.2: 24 · v0.8.0: 27)
+- Total plans completed: 240 (v0.1: 14 · v0.2: 7 · v0.3: 5 · v0.4: 16 · v0.5: 71 · v0.6: 30 · v0.7: 45 · v0.7.2: 24 · v0.8.0: 27)
 
 **By Milestone:**
 
@@ -98,10 +98,16 @@ Per-plan timings for archived milestones live in the phase SUMMARY.md files unde
 | Phase 56 P02 | 45min | 3 tasks | 9 files |
 | Phase 56 P03 | 25min | 3 tasks | 5 files |
 | Phase 55 P07 | 40min | 5 tasks | 20 files |
+| Phase 57 P01 | ~25m | 2 tasks | 5 files |
+| Phase 58 P01 | 25min | 2 tasks | 1 files |
 
 ## Accumulated Context
 
 ### Roadmap Evolution
+
+- v0.8.1 roadmap created (2026-12-11): Phases 57-60 - 1.0 item classes, fallback prices for 1.0,
+  selectable name lists, Release Review (last). 57-59 are independent; 60 needs all. UI phase 59
+  carries UI hint: yes.
 
 - v0.8.0 roadmap created (2026-12-06): Phases 51-56 - spikes + item sample corpus, item parser +
   picker core (pure), pick hotkey + capture, item icon pack pipeline + shipping, picker window +
@@ -245,6 +251,7 @@ work (carried forward past the v0.3 close):
 - v0.8.0: the picker is drawn like the game's item tooltip (55-07); the Item level line was dropped; Escape hides and never cancels
 - v0.8.0: `item-icons.json` is built into `ff.exe`; only `item-icons.pack` and `ITEM-ICONS-NOTICE.txt` ship beside it
 - v0.8.0: `ff` starts in the tray with a start-up toast when the game runs (55-08)
+- [Phase 57-01] No Shields alias/migration; RePoE names for 1.0 classes are guesses to verify against client data
 
 ### Pending Todos
 
@@ -461,11 +468,13 @@ Items carried from the **v0.1** close on 2026-05-28:
 
 ## Session Continuity
 
-Last session: 2026-12-07
-Stopped at: v0.8.0 milestone complete (archived on the milestone branch; not merged, tagged or pushed)
-Resume file: None
+Last session: --stopped-at
+Stopped at: Phase 59 UI-SPEC approved
+Resume file: --resume-file
 
 ## Operator Next Steps
 
 - Push `milestone/v0.8.0-item-picker`, squash-merge it into `main`, tag `v0.8.0` on the merge commit and push the tag (PROJECT.md → Git Workflow)
 - Start the next milestone with /gsd-new-milestone
+
+**Planned Phase:** 59 (Selectable Name Lists) — 2 plans — 2026-12-11T04:49:35.741Z

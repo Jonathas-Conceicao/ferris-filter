@@ -1,6 +1,6 @@
-Item Class: Shields
+Item Class: Targes
 Rarity: Normal
-Polished Targe
+Hardwood Targe
 --------
 Block chance: 25%
 Armour: 71

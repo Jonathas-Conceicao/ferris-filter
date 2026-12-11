@@ -1,0 +1,22 @@
+{
+  "provenance": "reconstructed",
+  "source": "reconstructed: written for FerrisFilter, 2026-12-11 (1.0 class Two Hand Swords)",
+  "flavour": "advanced",
+  "item_class": "Two Hand Swords",
+  "rarity": "Normal",
+  "name": "Superior Flamberge",
+  "base_line": null,
+  "base_type": "Flamberge",
+  "base_recovery": "single-line",
+  "item_level": 60,
+  "quality": 10,
+  "rune_sockets": 0,
+  "stack_size": null,
+  "unidentified": false,
+  "unidentified_tier": null,
+  "waystone_tier": null,
+  "corrupted": false,
+  "gem_level": null,
+  "defences": null,
+  "refused": null
+}

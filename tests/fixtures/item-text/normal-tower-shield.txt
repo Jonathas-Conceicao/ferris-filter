@@ -1,0 +1,12 @@
+Item Class: Tower Shields
+Rarity: Normal
+Splintered Tower Shield
+--------
+Block chance: 24%
+Armour: 38
+--------
+Requires: Level 10, 20 Str
+--------
+Item Level: 12
+--------
+Grants Skill: Raise Shield

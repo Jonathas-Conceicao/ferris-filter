@@ -301,9 +301,19 @@ fn corpus_covers_the_required_categories() {
     for r in ["Normal", "Magic", "Rare", "Unique"] {
         any(r, &|v| s(v, "rarity").as_deref() == Some(r));
     }
-    any("shield", &|v| {
-        s(v, "item_class").as_deref() == Some("Shields")
-    });
+    for c in [
+        "One Hand Swords",
+        "Two Hand Swords",
+        "Daggers",
+        "Traps",
+        "Tower Shields",
+        "Crest Shields",
+        "Targes",
+    ] {
+        any(&format!("1.0 class {c}"), &|v| {
+            s(v, "item_class").as_deref() == Some(c)
+        });
+    }
     any("unidentified", &|v| {
         v["unidentified"].as_bool() == Some(true)
     });

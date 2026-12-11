@@ -1,5 +1,25 @@
 # Milestones
 
+## v0.8.1 — New 1.0 Item Classes
+
+**Shipped:** 2026-12-11
+**Phases:** 57-60 (4) · **Plans:** 6 · **Commits:** 50 · **Tests:** 2,337 passing (`cargo test --locked`)
+**Timeline:** 2026-12-10 → 2026-12-11 · **Code:** +5,140/-98 across 65 files
+
+**Delivered:** day-one support for the PoE2 1.0 item classes.
+
+**Key accomplishments:**
+
+1. **1.0 classes** — One Hand Swords, Two Hand Swords, Daggers and Traps; Tower Shields, Crest
+   Shields and Targes replace Shields (Bucklers stays), in the class picker, the item picker and
+   the sync mapping.
+2. **Fallback prices for 1.0** — removed items deleted, 22 new 1.0 items added at guessed tiers.
+3. **Selectable name lists** — quoted-list entries and leftover classes are selectable, copyable
+   text, in read-only economy rules too. Version 0.8.1.
+
+**Audit:** `passed` — 12/12 requirements, 4/4 phases, 9/9 integration, 5/5 flows (see
+milestones/v0.8.1-MILESTONE-AUDIT.md). Human UAT of Phases 57 and 59 pending the author's review.
+
 ## v0.8.0 — Item Picker
 
 **Shipped:** 2026-12-07

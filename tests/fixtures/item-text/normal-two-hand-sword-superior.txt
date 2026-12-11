@@ -1,0 +1,12 @@
+Item Class: Two Hand Swords
+Rarity: Normal
+Superior Flamberge
+--------
+Quality: +10% (augmented)
+Physical Damage: 58-97 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.25
+--------
+Requires: Level 50, 72 Str, 33 Dex
+--------
+Item Level: 60

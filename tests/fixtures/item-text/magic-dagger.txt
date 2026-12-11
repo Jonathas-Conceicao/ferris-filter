@@ -1,0 +1,14 @@
+Item Class: Daggers
+Rarity: Magic
+Glass Shank of the Lynx
+--------
+Physical Damage: 9-24
+Critical Hit Chance: 6.50%
+Attacks per Second: 1.40
+--------
+Requires: Level 20, 22 Dex, 22 Int
+--------
+Item Level: 30
+--------
+{ Suffix Modifier "of the Lynx" (Tier: 7) — Attribute }
++11(9-12) to Dexterity

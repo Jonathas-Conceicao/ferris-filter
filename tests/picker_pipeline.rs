@@ -468,3 +468,71 @@ fn degenerate_numbers_make_no_condition() {
         assert_eq!(gate(&st.rule_spec()), want, "{text:?}");
     }
 }
+
+#[test]
+fn one_point_oh_classes_ladder_and_gear_lines() {
+    let cat = catalog();
+    let ctx = Ctx { classes: &cat };
+    let all = items();
+    for (stem, class, group) in [
+        ("rare-one-hand-sword-sockets", "One Hand Swords", "WEAPONS"),
+        (
+            "normal-two-hand-sword-superior",
+            "Two Hand Swords",
+            "WEAPONS",
+        ),
+        ("magic-dagger", "Daggers", "WEAPONS"),
+        ("rare-trap", "Traps", "WEAPONS"),
+        ("normal-tower-shield", "Tower Shields", "ARMOUR"),
+        ("rare-crest-shield", "Crest Shields", "ARMOUR"),
+        ("normal-shield", "Targes", "ARMOUR"),
+    ] {
+        let (_, j, item) = all
+            .iter()
+            .find(|(s, _, _)| s == stem)
+            .unwrap_or_else(|| panic!("missing sample {stem}"));
+        let mut st = PickerState::new(item, &ctx);
+        let base = st
+            .chip(EntryId::Base)
+            .unwrap_or_else(|| panic!("{stem}: no Base line"));
+        let labels: Vec<&str> = base.stages().iter().map(|s| s.label()).collect();
+        let want = [j["base_type"].as_str().unwrap(), class, group, "Any"];
+        assert_eq!(labels, want, "{stem}: Base ladder");
+        assert!(
+            base.stages().last().unwrap().is_off(),
+            "{stem}: last stage Any"
+        );
+
+        for (id, key) in [
+            (EntryId::Quality, "quality"),
+            (EntryId::Sockets, "rune_sockets"),
+        ] {
+            let chip = st.chip(id).unwrap_or_else(|| panic!("{stem}: {id:?} line"));
+            let n = j[key].as_u64().unwrap_or(0);
+            if n > 0 {
+                assert!(chip.is_on(), "{stem}: {id:?} on");
+                assert_eq!(
+                    chip.slider().unwrap().value,
+                    Some(n as u32),
+                    "{stem}: {id:?}"
+                );
+            }
+        }
+
+        if st.chip(EntryId::Defences).is_some() {
+            for _ in 0..10 {
+                if st.chip(EntryId::Defences).unwrap().stage().is_off() {
+                    break;
+                }
+                st.advance(EntryId::Defences);
+            }
+        }
+        for _ in 0..3 {
+            st.advance(EntryId::Base);
+        }
+        assert!(
+            st.chip(EntryId::Base).unwrap().stage().is_off(),
+            "{stem}: Base at Any"
+        );
+    }
+}

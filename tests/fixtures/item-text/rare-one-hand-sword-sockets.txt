@@ -1,0 +1,20 @@
+Item Class: One Hand Swords
+Rarity: Rare
+Grim Edge
+Broadsword
+--------
+Quality: +8% (augmented)
+Physical Damage: 20-41 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.45
+--------
+Requires: Level 33, 40 Str, 40 Dex
+--------
+Sockets: S S
+--------
+Item Level: 45
+--------
+{ Prefix Modifier "Heavy" (Tier: 5) — Damage, Physical, Attack }
+31(25-34)% increased Physical Damage
+{ Suffix Modifier "of Skill" (Tier: 5) — Attack, Speed }
+8(8-10)% increased Attack Speed

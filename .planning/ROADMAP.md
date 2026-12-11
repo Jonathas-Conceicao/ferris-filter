@@ -11,6 +11,7 @@
 - ✅ **v0.7 Initial Public Release and Strictness Selector** — Phases 36-42 (shipped 2026-10-18) — [archive](milestones/v0.7-ROADMAP.md)
 - ✅ **v0.7.2 Small UI Improvements** — Phases 43-50 (shipped 2026-10-24) — [archive](milestones/v0.7.2-ROADMAP.md)
 - ✅ **v0.8.0 Item Picker** — Phases 51-56 (shipped 2026-12-07) — [archive](milestones/v0.8.0-ROADMAP.md)
+- ✅ **v0.8.1 New 1.0 Item Classes** — Phases 57-60 (shipped 2026-12-11)
 
 ## Phases
 
@@ -142,6 +143,85 @@ Full detail: [milestones/v0.8.0-ROADMAP.md](milestones/v0.8.0-ROADMAP.md)
 
 </details>
 
+<details open>
+<summary>✅ v0.8.1 New 1.0 Item Classes (Phases 57-60) — SHIPPED 2026-12-11</summary>
+
+- [x] **Phase 57: 1.0 Item Classes** - New weapon and shield classes in the class catalog, the item picker and the sync mapping
+- [x] **Phase 58: Fallback Prices for 1.0** - Removed items deleted, new 1.0 items added with tiers guessed from listing order
+- [x] **Phase 59: Selectable Name Lists** - Names listed in the overlay can be selected and copied
+- [x] **Phase 60: Release Review** - Cleanup, CLAUDE.md, version 0.8.1, changelog draft, author review
+
+</details>
+
+## Phase Details
+
+### Phase 57: 1.0 Item Classes
+**Goal**: The overlay knows the 1.0 weapon and shield classes, so rules and picked items can use them
+**Depends on**: Nothing (independent of 58 and 59)
+**Requirements**: CLS-01, CLS-02, CLS-03, CLS-04, CLS-05
+**Success Criteria** (what must be TRUE):
+  1. The rule editor's class picker lists One Hand Swords, Two Hand Swords, Daggers and Traps under WEAPONS.
+  2. The class picker's ARMOUR group lists Tower Shields, Crest Shields and Targes instead of Shields, and a rule that still names Shields loads unchanged and shows it on the line of classes outside the groups.
+  3. Copying an item of any of the seven new classes opens it in the item picker: the Base line steps base, class, group (WEAPONS or ARMOUR), Any, and Quality and Sockets are shown as on other gear.
+  4. `sync` writes the plural filter spelling for the seven classes.
+  5. `generate` output and `tests/fixtures/seed-universal.filter` are unchanged (`artifact_guard` passes).
+**Plans**: 2 plans
+
+Plans:
+- [x] 57-01-PLAN.md — 1.0 classes in config.json catalog/classGroups, sync class mapping, catalog/mapping/leftover tests
+- [x] 57-02-PLAN.md — item-text samples for the seven 1.0 classes + picker ladder and gear-line test
+
+### Phase 58: Fallback Prices for 1.0
+**Goal**: The fallback prices match the 1.0 item set from day one of the league
+**Depends on**: Nothing (independent of 57 and 59)
+**Requirements**: FALL-01, FALL-02
+**Success Criteria** (what must be TRUE):
+  1. Items the 1.0 notes list as removed are deleted from `prices-fallback.json`, and the commit that removes them lists the items, the date (2026-12-11) and the league (1.0 Conquerors of Wraeclast).
+  2. The fallback pair still loads, with the anchor orbs first.
+  3. The new 1.0 economy items in categories the fallback already prices (crafting materials, Bloodvials, Mark of Silas, Soul Core of Vizoma, Sevira's Signets) appear in the economy section under Fallback prices, tiered by order within their family.
+**Plans**: 1 plan
+
+Plans:
+- [x] 58-01-PLAN.md — remove the 1.0-removed items, add the 22 new 1.0 economy items at guessed tier floors
+
+### Phase 59: Selectable Name Lists
+**Goal**: Users can copy names the overlay lists, such as base types and mod names
+**Depends on**: Nothing (independent of 57 and 58)
+**Requirements**: UI-01
+**Success Criteria** (what must be TRUE):
+  1. In an editable rule, a quoted-list entry (BaseType, mod names) and the line of classes outside the groups can be selected by dragging, and copied with Ctrl+C or the context menu.
+  2. The same works in a read-only economy rule.
+  3. Selecting never edits the rule or marks anything unapplied, and economy rows still accept no other interaction (no clicks, drags, focus or keys elsewhere).
+  4. There is no copy button.
+**Plans**: 2 plans
+Plans:
+- [x] 59-01-PLAN.md — selectable_text helper, selectable quoted-list entries (editable + read-only), spike and economy browse report
+- [x] 59-02-PLAN.md — selectable leftover classes, rule-level no-edit proofs, CLAUDE.md amendment
+**UI hint**: yes
+
+### Phase 60: Release Review
+**Goal**: v0.8.1 is clean, documented and ready for the author to release
+**Depends on**: Phases 57, 58, 59
+**Requirements**: REL-01, REL-02, REL-03, REL-04
+**Success Criteria** (what must be TRUE):
+  1. `cargo test --locked` passes, and no in-milestone bug is mentioned outside `.planning/`.
+  2. CLAUDE.md describes the new classes, the fallback pair notes and selectable lists (no screenshot refresh this milestone).
+  3. `Cargo.toml` reads 0.8.1, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a `## [0.8.1]` draft.
+  4. The author has reviewed and approved `README.md` and the CHANGELOG section.
+**Plans**: 1 plan
+
+Plans:
+- [x] 60-01-PLAN.md — cleanup audit, CLAUDE.md, version 0.8.1, approved changelog, manual-check hand-over
+
+### Progress
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 57. 1.0 Item Classes | 2/2 | Executed, human UAT pending | - |
+| 58. Fallback Prices for 1.0 | 1/1 | Complete    | 2026-12-11 |
+| 59. Selectable Name Lists | 2/2 | Executed, human UAT pending | - |
+| 60. Release Review | 1/1 | Complete    | 2026-12-11 |
+
 ## Backlog
 
 ### Phase 999.1: Config-driven styles — promoted to Phase 17 (v0.5)
@@ -224,7 +304,7 @@ FerrisFilter output to the account instead of (or as well as) writing a local fi
    whether there are rate limits, or limits on how many filters an account can hold.
 
 **Requirements:** TBD
-**Plans:** 2/2 plans complete
+**Plans:** 1/1 plans complete
 
 Plans:
 
@@ -741,6 +821,28 @@ by the author on 2026-12-07 during the v0.8.0 picker review.
 
 **Shape (when promoted):** a Desecrated line in the picker (Any / No / Yes, like Corrupted)
 writing the new condition, and the matching header art if the game draws one.
+
+**Requirements:** TBD
+**Plans:** TBD
+
+Plans:
+
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.30: Drop obsolete author-only files and paths from the repo (BACKLOG)
+
+**Goal:** Remove from the repository what is obsolete or only ever served the author's own
+filter, so the repo holds the tool and its committed spec, not leftovers. Raised by the author on
+2026-12-10 while scoping v0.8.1: the `config.json` `rules` array (the "exceptional", recycle and
+band rules) is read only by `generate`, never by `ff` or `apply`, and the custom styles it names
+(`Recycle`, `kite`, `exceptional`) are not shipped.
+
+**Candidates to review (not decided):** what `generate` / `install` still need to exist for, and
+whether they stay as dev tools or go; the `config.json` `rules` array and `classGroups` (doc-only)
+versus the parts the overlay reads (`weaponClasses`, `armourClasses`, `jewelleryClasses`,
+`flaskCharmClasses`); `tests/fixtures/seed-*` and `artifact_guard` if `generate` goes; the
+leftover `dynamic.json` handling; stale repo-root scratch files. Each removal needs its CLAUDE.md
+rows and tests updated in the same change.
 
 **Requirements:** TBD
 **Plans:** TBD

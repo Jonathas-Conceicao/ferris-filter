@@ -8,11 +8,28 @@ FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a
 
 `generate` turns the config into a correct, deterministic PoE2 loot filter — the same translation currently done by hand, done by the tool instead. If nothing else works, this must.
 
-## Next Milestone
+## Current Milestone: v0.8.1 New 1.0 Item Classes
 
-Not defined yet; run `/gsd-new-milestone`. Candidates: the Deferred list below and the ROADMAP
-backlog (999.29 desecrated items in the picker, 999.15 sound preview, 999.16 move rules far at
-once, 999.21 / 999.22 crash and run logs, 999.28 economy item review, 999.18 NVIDIA overlay).
+**Goal:** Be ready for Path of Exile 2 1.0 (Conquerors of Wraeclast, 2026-12-11) on day one: the
+new weapon and shield classes, the 1.0 item changes in the fallback prices, and copyable name
+lists in the overlay.
+
+**Target features:**
+- `One Hand Swords`, `Two Hand Swords`, `Daggers`, `Traps` in `weaponClasses`, and `Tower
+  Shields`, `Crest Shields`, `Targes` replacing `Shields` in `armourClasses` (the overlay's built-in
+  class catalog: the class picker, the item picker's class-group step and its gear lines), plus the
+  `sync` class mapping and the doc-only `classGroups`.
+- `prices-fallback.json`: items removed in 1.0 deleted (the commit records what, when and which
+  league); the new 1.0 currency and items added with tiers guessed from listing order.
+- Names listed in the overlay (quoted-list entries, the leftover class line) are selectable,
+  copyable text.
+- Release Review at version 0.8.1.
+
+**Key context:** class strings are verbatim from GGG's 1.0 Item Filter Information page, which
+lists no new filter grammar. The `config.json` `rules` array is not changed, so `generate` output
+and the `seed-universal.filter` fixture stay as they are. Base types and icons wait for a follow-up
+patch mined from the 1.0 client; the quality hard cap rising to 50% is left for the author's
+review.
 
 <details>
 <summary>✅ v0.8.0 Item Picker — SHIPPED 2026-12-07</summary>
@@ -287,9 +304,17 @@ updates install run still waits for a release newer than the running one.
 
 ### Active
 
-None until the next milestone defines them.
+- [ ] **New 1.0 item classes** — the swords, daggers, traps and the three shield classes in the
+  class catalog, the sync mapping and the item picker; 1.0 changes in the fallback prices;
+  selectable name lists (v0.8.1; see REQUIREMENTS.md).
 
 ### Deferred (next-milestone candidates)
+
+- [ ] **1.0 follow-up (mined from the client):** the new base types in the picker's base
+  dictionary and the icon pack (`ff-art items`), real fallback tiers for the new items, and a
+  review of the quality hard cap rising to 50% (previously 40%) against the quality rules and sliders (author
+  review before any change).
+- [ ] Drop obsolete author-only files and paths from the repo (999.30).
 
 - [ ] **v0.8.0 audit notes:** a status message for a Ctrl+V paste while the pick gate is busy;
   the unused `view` parameters in `picker_view`; one list of the icon files for the installer and
@@ -491,4 +516,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-07 after the v0.8.0 milestone*
+*Last updated: 2026-12-10 at the start of the v0.8.1 milestone*

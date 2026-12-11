@@ -1,0 +1,11 @@
+Item Class: Traps
+Rarity: Rare
+Viper Snare
+Jaw Trap
+--------
+Requires: Level 33
+--------
+Item Level: 40
+--------
+{ Prefix Modifier "Vicious" (Tier: 4) — Damage }
+24(20-29)% increased Damage

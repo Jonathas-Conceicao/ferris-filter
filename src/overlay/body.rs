@@ -2193,13 +2193,33 @@ fn class_picker(
     if !unknown.is_empty() {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-            for c in unknown {
-                ui.label(
-                    RichText::new(c.as_str())
-                        .font(regular(15.0))
-                        .color(pal::MUTED),
-                )
-                .on_hover_text("Not in config.json's class list; kept as written.");
+            for (i, c) in unknown.into_iter().enumerate() {
+                // Selectable text (drag + Ctrl+C), also in a read-only rule, where it keeps
+                // showing no tooltip.
+                let editable = ui.is_enabled();
+                // A long name wraps within the line, leaving room for its remove X.
+                let wrap_w = (ui.max_rect().width() - 24.0 - ui.spacing().item_spacing.x).max(20.0);
+                let galley = ui.painter().layout_job(egui::text::LayoutJob::simple(
+                    c.to_string(),
+                    regular(15.0),
+                    pal::MUTED,
+                    wrap_w,
+                ));
+                // The slot is as tall as the remove X, so every entry sits on the same centre
+                // line (a shorter first slot would sit higher than the row the X grows).
+                let slot = vec2(galley.size().x, galley.size().y.max(24.0));
+                let (slot, _) = ui.allocate_exact_size(slot, egui::Sense::hover());
+                let rect = egui::Rect::from_center_size(slot.center(), galley.size());
+                let response = widgets::selectable_text(
+                    ui,
+                    // Card salt + position: unique per entry, also for a repeated class.
+                    egui::Id::new(("ff-leftover-class", salt, i)),
+                    rect,
+                    galley,
+                );
+                if editable {
+                    response.on_hover_text("Not in config.json's class list; kept as written.");
+                }
                 if widgets::remove_x_button(ui, &format!("Remove {c}")).clicked() {
                     result = Some(class_toggle(selected, c, false));
                 }
@@ -4169,6 +4189,196 @@ mod tests {
         let (_, id, e) = entries_of("Show\n    Class \"Amulets\" \"Custom Thing\"\n");
         let v = values_of(list_edit(id, &e[0], &next).unwrap()).unwrap();
         assert!(v.contains("\"Custom Thing\""), "{v}");
+    }
+
+    /// Presses at `p0`, drags to `p1`, releases, then sends Ctrl+C; `frame` runs one egui pass
+    /// for each raw input. Returns the text egui asked the OS to copy.
+    fn drag_copy_with(
+        p0: Pos2,
+        p1: Pos2,
+        mut frame: impl FnMut(RawInput) -> egui::FullOutput,
+    ) -> String {
+        let m = Modifiers::default();
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: m,
+        };
+        let frames = vec![
+            vec![Event::PointerMoved(p0)],
+            vec![button(p0, true)],
+            vec![Event::PointerMoved(p1)],
+            vec![button(p1, false)],
+            vec![Event::Copy],
+        ];
+        let mut copied = String::new();
+        for events in frames {
+            let out = frame(input(events));
+            copied.clear();
+            for cmd in &out.platform_output.commands {
+                if let egui::OutputCommand::CopyText(t) = cmd {
+                    copied.push_str(t);
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        copied
+    }
+
+    fn selectable_rect(text: &str) -> Rect {
+        widgets::SELECTABLE_RECTS.with(|m| {
+            m.borrow()
+                .iter()
+                .rev()
+                .find(|(t, _)| t == text)
+                .map(|(_, r)| *r)
+                .unwrap_or_else(|| panic!("no selectable text {text:?}"))
+        })
+    }
+
+    fn leftover_selection(read_only: bool) {
+        let ctx = headless_ctx();
+        let cat = committed_catalog();
+        let (_, bid, _) = entries_of(
+            "Show
+",
+        );
+        let salt: Salt = (bid, "t", 0, "c");
+        let sel: Vec<String> = ["Amulets", "Custom Thing", "Other Thing", "Third", "Fourth"]
+            .map(String::from)
+            .to_vec();
+        let draw = |ui: &mut egui::Ui| {
+            if read_only {
+                ui.scope(|ui| {
+                    ui.visuals_mut().disabled_alpha = 0.6;
+                    ui.disable();
+                    class_picker(ui, salt, 0, &cat, &sel)
+                })
+                .inner
+            } else {
+                class_picker(ui, salt, 0, &cat, &sel)
+            }
+        };
+        widgets::SELECTABLE_RECTS.with(|m| m.borrow_mut().clear());
+        ctx.run_ui(input(vec![]), |ui| {
+            assert!(draw(ui).is_none());
+        })
+        .drop_without_applying_deltas();
+        let a = selectable_rect("Custom Thing");
+        let b = selectable_rect("Other Thing");
+        // Every entry sits on one centre line: no step down per entry.
+        for other in ["Other Thing", "Third", "Fourth"] {
+            let o = selectable_rect(other);
+            assert!(
+                (a.center().y - o.center().y).abs() < 0.5,
+                "one line: {a:?} {other} {o:?}"
+            );
+        }
+        assert!(b.min.x > a.max.x - 0.5, "{a:?} {b:?}");
+        let y = a.center().y;
+        let got = drag_copy_with(
+            Pos2::new(a.min.x + 1.0, y),
+            Pos2::new(a.max.x - 1.0, y),
+            |raw| {
+                ctx.run_ui(raw, |ui| {
+                    assert!(draw(ui).is_none());
+                })
+            },
+        );
+        assert_eq!(got, "Custom Thing");
+        assert_eq!(ctx.memory(|m| m.focused()), None);
+    }
+
+    #[test]
+    fn selecting_a_list_entry_does_not_edit() {
+        let src = "Show\n    BaseType == \"Chaos Orb\" \"Divine Orb\"\n";
+        let wf = WorkingFilter::from_text(src);
+        let ctx = headless_ctx();
+        let mut list = ListUi {
+            expanded: Some(wf.rows()[0].id),
+            ..Default::default()
+        };
+        widgets::SELECTABLE_RECTS.with(|m| m.borrow_mut().clear());
+        for _ in 0..3 {
+            assert!(frame_of(&ctx, input(vec![]), &wf, &mut list, None).is_empty());
+        }
+        let r = selectable_rect("Divine Orb");
+        let y = r.center().y;
+        let mut recorded = Vec::new();
+        let got = drag_copy_with(
+            Pos2::new(r.min.x + 1.0, y),
+            Pos2::new(r.max.x - 1.0, y),
+            |raw| {
+                let visible: Vec<crate::overlay::rules::ListEntry> = (0..wf.rows().len())
+                    .map(crate::overlay::rules::ListEntry::Rule)
+                    .collect();
+                ctx.run_ui(raw, |ui| {
+                    let area = Rect::from_min_size(Pos2::ZERO, vec2(460.0, 900.0));
+                    let mut child = ui.new_child(UiBuilder::new().max_rect(area));
+                    recorded.extend(
+                        show_list(&mut child, &wf, &visible, &mut list, true, None).actions,
+                    );
+                })
+            },
+        );
+        assert_eq!(got, "Divine Orb");
+        assert!(recorded.is_empty(), "{recorded:?}");
+        assert_eq!(wf.text(), src);
+        assert!(!wf.is_dirty());
+        assert_eq!(ctx.memory(|m| m.focused()), None);
+    }
+
+    /// A long leftover class wraps inside the card (its X still fits) and copies whole.
+    #[test]
+    fn leftover_long_class_wraps_and_copies_whole() {
+        let ctx = headless_ctx();
+        let cat = committed_catalog();
+        let (_, bid, _) = entries_of("Show\n");
+        let salt: Salt = (bid, "t", 0, "c");
+        let long = "Very Long Hand Written Class Name "
+            .repeat(6)
+            .trim()
+            .to_string();
+        let sel = vec!["Short".to_string(), long.clone()];
+        widgets::SELECTABLE_RECTS.with(|m| m.borrow_mut().clear());
+        ctx.run_ui(input(vec![]), |ui| {
+            assert!(class_picker(ui, salt, 0, &cat, &sel).is_none());
+        })
+        .drop_without_applying_deltas();
+        let r = selectable_rect(&long);
+        assert!(r.max.x <= 460.0 - 24.0, "within the card: {r:?}");
+        assert!(r.height() > 24.0, "wrapped: {r:?}");
+        let got = drag_copy_with(
+            Pos2::new(r.min.x + 1.0, r.min.y + 4.0),
+            Pos2::new(r.max.x - 1.0, r.max.y - 4.0),
+            |raw| {
+                ctx.run_ui(raw, |ui| {
+                    assert!(class_picker(ui, salt, 0, &cat, &sel).is_none());
+                })
+            },
+        );
+        assert_eq!(got.split_whitespace().collect::<Vec<_>>().join(" "), long);
+    }
+
+    #[test]
+    fn leftover_classes_selectable() {
+        leftover_selection(false);
+    }
+
+    #[test]
+    fn leftover_classes_selectable_read_only() {
+        leftover_selection(true);
+    }
+
+    #[test]
+    fn pre_1_0_shields_class_loads_unchanged_and_is_listed_outside_the_groups() {
+        let t = "Show
+    Class \"Shields\" \"Bucklers\"
+";
+        assert_eq!(WorkingFilter::from_text(t).text(), t);
+        let sel = vec!["Shields".to_string(), "Bucklers".to_string()];
+        assert_eq!(unknown_classes(&sel, &committed_catalog()), ["Shields"]);
     }
 
     #[test]

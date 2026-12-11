@@ -6,6 +6,10 @@
 //! `src/item_icons/format.rs`). The pure core (records, checks, resize) has no I/O and is
 //! unit-tested; `run` is the I/O shell. The hand-written `ITEM-ICONS-NOTICE.txt` is never
 //! written by this tool.
+//!
+//! Unique items get their own art too: `UniqueStashLayout` links a unique's name (`Words.Text`)
+//! to its `ItemVisualIdentity`, and those icons follow the base icons in the same pack, listed
+//! under `uniques` in the index (alternate-art rows are skipped; the first row per name wins).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -24,7 +28,7 @@ use poe_data_tools::fs::{FS, FileSystem};
 
 use crate::icon_format::{
     BaseRec, BlobIn, ClassRec, DEF_ARMOUR, DEF_ENERGY_SHIELD, DEF_EVASION, FORMAT, INDEX_FILE,
-    Index, PACK_FILE, build_id_hex, write_pack,
+    Index, PACK_FILE, UniqueRec, build_id_hex, write_pack,
 };
 use crate::{read_dds, save_png};
 
@@ -34,6 +38,8 @@ const DROP_FRACTION: f64 = 0.9;
 const MIN_BASES: usize = 3000;
 const MIN_ICONS: usize = 1500;
 const MAX_NO_ART_FRACTION: f64 = 0.02;
+/// Fewest unique items a run may produce (the 1.0 client has several hundred).
+const MIN_UNIQUES: usize = 100;
 /// Art whose aspect ratio is within this fraction of its footprint's is stretched to fill it;
 /// anything further off is fitted inside the footprint with its aspect kept.
 const ASPECT_TOLERANCE: f64 = 0.04;
@@ -247,6 +253,69 @@ pub(crate) fn remove_failed_icons(built: &mut Built, failed: &[bool]) {
     built.report.unique_icons = built.icons.len();
 }
 
+/// One UniqueStashLayout row, already resolved to plain values.
+#[derive(Debug, Clone)]
+pub(crate) struct UniqueIn {
+    pub name: String,
+    /// The DDS path (`None` = no art).
+    pub dds: Option<String>,
+    /// `OverrideWidth` / `OverrideHeight` (0 = none).
+    pub w: i32,
+    pub h: i32,
+    pub alternate_art: bool,
+}
+
+/// The uniques to pack, in row order: named rows with art, alternate art skipped, the first row
+/// per name kept. Returns (name, dds, override cells).
+pub(crate) fn pick_uniques(rows: &[UniqueIn]) -> Vec<(String, String, Option<(u8, u8)>)> {
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut out = Vec::new();
+    for r in rows {
+        let Some(dds) = r.dds.as_ref().filter(|d| !d.is_empty()) else {
+            continue;
+        };
+        if r.name.is_empty() || r.alternate_art || !seen.insert(r.name.as_str()) {
+            continue;
+        }
+        let cells = match (u8::try_from(r.w), u8::try_from(r.h)) {
+            (Ok(w), Ok(h)) if (1..=8).contains(&w) && (1..=8).contains(&h) => Some((w, h)),
+            _ => None,
+        };
+        out.push((r.name.clone(), dds.clone(), cells));
+    }
+    out
+}
+
+/// The footprint of art `w x h` pixels when the game draws `src_px` pixels per cell, rounded and
+/// kept in 1..=8.
+pub(crate) fn cells_from_art(w: u32, h: u32, src_px: f64) -> (u8, u8) {
+    let c = |v: u32| ((f64::from(v) / src_px.max(1.0)).round() as i64).clamp(1, 8) as u8;
+    (c(w), c(h))
+}
+
+/// Fails when a run produces fewer uniques than [`MIN_UNIQUES`], or sharply fewer than the
+/// previous index had (unless `accept_drop`).
+pub(crate) fn check_unique_count(
+    prev: Option<usize>,
+    new: usize,
+    accept_drop: bool,
+) -> Result<(), String> {
+    if new < MIN_UNIQUES {
+        return Err(format!(
+            "only {new} uniques, below the floor of {MIN_UNIQUES}"
+        ));
+    }
+    if let Some(p) = prev
+        && !accept_drop
+        && (new as f64) < p as f64 * DROP_FRACTION
+    {
+        return Err(format!(
+            "uniques dropped from {p} to {new} (use --accept-drop if intended)"
+        ));
+    }
+    Ok(())
+}
+
 /// Counts that the sanity checks look at.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Counts {
@@ -405,6 +474,26 @@ pub(crate) fn premultiplied_resize(src: &RgbaImage, w: u32, h: u32) -> RgbaImage
 /// `w x h` canvas. Art whose aspect is within [`ASPECT_TOLERANCE`] of the box's (most game art is
 /// a few pixels off a whole number of cells, e.g. 212x316 for 2x3) is resized to fill it exactly,
 /// as before. Returns the icon and whether it had to be fitted (letterboxed).
+/// Flask and charm art is three frames side by side (front glass, back, liquid), which the game
+/// stacks. Returns the stacked frame (back, then liquid, then front on top) for art under
+/// `Art/2DItems/Flasks/` whose frames are about twice as tall as wide; `None` for anything else.
+pub(crate) fn stack_flask_frames(dds: &str, src: &RgbaImage) -> Option<RgbaImage> {
+    if !dds.to_ascii_lowercase().starts_with("art/2ditems/flasks/") {
+        return None;
+    }
+    let (w, h) = (src.width(), src.height());
+    let fw = w / 3;
+    let frame_ratio = f64::from(fw) / f64::from(h.max(1));
+    if fw == 0 || !(0.35..=0.65).contains(&frame_ratio) {
+        return None;
+    }
+    let frame = |i: u32| image::imageops::crop_imm(src, i * fw, 0, fw, h).to_image();
+    let mut out = frame(1);
+    image::imageops::overlay(&mut out, &frame(2), 0, 0);
+    image::imageops::overlay(&mut out, &frame(0), 0, 0);
+    Some(out)
+}
+
 pub(crate) fn fit_resize(src: &RgbaImage, w: u32, h: u32) -> (RgbaImage, bool) {
     let (sw, sh) = (src.width().max(1), src.height().max(1));
     let ratio = (f64::from(sw) * f64::from(h)) / (f64::from(sh) * f64::from(w));
@@ -436,6 +525,8 @@ const BASE_PATH: &str = "data/balance/baseitemtypes.datc64";
 const IVI_PATH: &str = "data/balance/itemvisualidentity.datc64";
 const ARMOUR_PATH: &str = "data/balance/armourtypes.datc64";
 const CLASS_PATH: &str = "data/balance/itemclasses.datc64";
+const UNIQUE_PATH: &str = "data/balance/uniquestashlayout.datc64";
+const WORDS_PATH: &str = "data/balance/words.datc64";
 
 fn schema_table<'a>(schema: &'a SchemaCollection, path: &str) -> Result<&'a DatTableSchema> {
     let stem = Path::new(path)
@@ -526,6 +617,21 @@ fn ref_col(b: &RecordBatch, name: &str, target_rows: usize) -> Result<Vec<Option
         .collect())
 }
 
+fn bool_col(b: &RecordBatch, name: &str) -> Result<Vec<bool>> {
+    let a = column(b, name)?
+        .as_boolean_opt()
+        .ok_or_else(|| anyhow!("column {name} is not a bool"))?;
+    Ok((0..a.len()).map(|i| !a.is_null(i) && a.value(i)).collect())
+}
+
+/// The unique count of the previous index (`None` when absent, unreadable or without uniques;
+/// [`previous_counts`] already reported an unusable one).
+fn previous_unique_count(index_path: &Path) -> Option<usize> {
+    let t = std::fs::read_to_string(index_path).ok()?;
+    let n = serde_json::from_str::<Index>(&t).ok()?.uniques.len();
+    (n > 0).then_some(n)
+}
+
 fn schema_created(path: &Path) -> Option<u64> {
     let text = std::fs::read_to_string(path).ok()?;
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -578,6 +684,8 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
     let ivi_t = load_table(fs, &schema, IVI_PATH, false)?;
     let armour_t = load_table(fs, &schema, ARMOUR_PATH, true)?;
     let class_t = load_table(fs, &schema, CLASS_PATH, true)?;
+    let unique_t = load_table(fs, &schema, UNIQUE_PATH, true)?;
+    let words_t = load_table(fs, &schema, WORDS_PATH, false)?;
 
     let class_names = str_col(&class_t, "Name")?;
     let dds_names = str_col(&ivi_t, "DDSFile")?;
@@ -618,12 +726,31 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
     let mut built = build_records(&rows, &class_names)?;
     check_anchors(&built).map_err(|e| anyhow!("sanity check failed: {e}"))?;
 
+    let words = str_col(&words_t, "Text")?;
+    let u_words = ref_col(&unique_t, "WordsKey", words.len())?;
+    let u_ivi = ref_col(&unique_t, "ItemVisualIdentityKey", dds_names.len())?;
+    let u_w = i32_col(&unique_t, "OverrideWidth")?;
+    let u_h = i32_col(&unique_t, "OverrideHeight")?;
+    let u_alt = bool_col(&unique_t, "IsAlternateArt")?;
+    let unique_rows: Vec<UniqueIn> = (0..u_words.len())
+        .map(|i| UniqueIn {
+            name: u_words[i].map(|r| words[r].clone()).unwrap_or_default(),
+            dds: u_ivi[i].map(|r| dds_names[r].clone()),
+            w: u_w[i],
+            h: u_h[i],
+            alternate_art: u_alt[i],
+        })
+        .collect();
+    let picked_uniques = pick_uniques(&unique_rows);
+
     // 3. Encode every distinct icon, single-threaded, in icon-number order.
     println!("encoding {} icons ...", built.icons.len());
     let mut blobs: Vec<(Vec<u8>, u16, u16)> = Vec::with_capacity(built.icons.len());
     let mut failed = vec![false; built.icons.len()];
     // Icons whose art has another aspect than their footprint (kept undistorted, letterboxed).
     let mut fitted: Vec<String> = Vec::new();
+    // Source pixels per cell, measured on the base art (sum of widths / sum of cell columns).
+    let (mut src_px_sum, mut src_cells_sum) = (0u64, 0u64);
     for (n, key) in built.icons.iter().enumerate() {
         let (w, h) = (
             u32::from(key.cells.0) * PX_PER_CELL,
@@ -631,7 +758,11 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
         );
         match read_dds(fs, &key.dds) {
             Ok(img) => {
-                let (small, was_fitted) = fit_resize(&img.to_rgba8(), w, h);
+                let rgba = img.to_rgba8();
+                let img = stack_flask_frames(&key.dds, &rgba).unwrap_or(rgba);
+                src_px_sum += u64::from(img.width());
+                src_cells_sum += u64::from(key.cells.0);
+                let (small, was_fitted) = fit_resize(&img, w, h);
                 if was_fitted {
                     fitted.push(format!(
                         "{} ({}x{} art in a {}x{} footprint)",
@@ -660,6 +791,63 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
         check_anchors(&built).map_err(|e| anyhow!("sanity check failed, nothing written: {e}"))?;
     }
 
+    // 3b. Unique art, after the base icons; art shared with a base reuses its icon.
+    let src_px = if src_cells_sum > 0 {
+        src_px_sum as f64 / src_cells_sum as f64
+    } else {
+        100.0
+    };
+    let mut by_dds: HashMap<String, u32> = HashMap::new();
+    for (i, k) in built.icons.iter().enumerate() {
+        by_dds.entry(k.dds.clone()).or_insert(i as u32);
+    }
+    let mut uniques: Vec<UniqueRec> = Vec::new();
+    let mut unique_failed = 0usize;
+    println!("encoding {} uniques ...", picked_uniques.len());
+    for (name, dds, over) in &picked_uniques {
+        if let Some(&icon) = by_dds.get(dds) {
+            let c = over.unwrap_or_else(|| {
+                let e = &blobs[icon as usize];
+                (
+                    (u32::from(e.1) / PX_PER_CELL).clamp(1, 8) as u8,
+                    (u32::from(e.2) / PX_PER_CELL).clamp(1, 8) as u8,
+                )
+            });
+            uniques.push(UniqueRec {
+                name: name.clone(),
+                icon,
+                cells: [c.0, c.1],
+            });
+            continue;
+        }
+        match read_dds(fs, dds) {
+            Ok(img) => {
+                let rgba = img.to_rgba8();
+                let img = stack_flask_frames(dds, &rgba).unwrap_or(rgba);
+                let cells =
+                    over.unwrap_or_else(|| cells_from_art(img.width(), img.height(), src_px));
+                let (w, h) = (
+                    u32::from(cells.0) * PX_PER_CELL,
+                    u32::from(cells.1) * PX_PER_CELL,
+                );
+                let (small, _) = fit_resize(&img, w, h);
+                let enc = webp::Encoder::from_rgba(small.as_raw(), w, h).encode(QUALITY);
+                let icon = blobs.len() as u32;
+                blobs.push((enc.to_vec(), w as u16, h as u16));
+                by_dds.insert(dds.clone(), icon);
+                uniques.push(UniqueRec {
+                    name: name.clone(),
+                    icon,
+                    cells: [cells.0, cells.1],
+                });
+            }
+            Err(e) => {
+                eprintln!("warning: unique {name} ({dds}) skipped: {e:#}");
+                unique_failed += 1;
+            }
+        }
+    }
+
     // 4. Checks against the previous index; nothing is written when they fail.
     let out_dir = opts
         .out
@@ -671,12 +859,20 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
         prev,
         Counts {
             bases: built.bases.len(),
-            icons: built.icons.len(),
+            // Every icon in the pack, unique art included (what `icon_count` records).
+            icons: blobs.len(),
             no_art: built.report.no_art,
         },
         opts.accept_drop,
     )
     .map_err(|e| anyhow!("sanity check failed, nothing written: {e}"))?;
+    let prev_uniques = if prev.is_some() {
+        previous_unique_count(&index_path)
+    } else {
+        None
+    };
+    check_unique_count(prev_uniques, uniques.len(), opts.accept_drop)
+        .map_err(|e| anyhow!("sanity check failed, nothing written: {e}"))?;
 
     // 5. Pack + index, temp file + rename.
     let inputs: Vec<BlobIn> = blobs
@@ -694,9 +890,10 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
         px_per_cell: PX_PER_CELL,
         quality: QUALITY as u32,
         schema_created: created,
-        icon_count: built.icons.len() as u32,
+        icon_count: blobs.len() as u32,
         classes: built.classes.clone(),
         bases: built.bases.clone(),
+        uniques: uniques.clone(),
     };
     let mut json = serde_json::to_string_pretty(&index)?;
     json.push('\n');
@@ -756,6 +953,11 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
     println!("empty names:      {}", r.empty_names);
     println!("no art:           {}", r.no_art);
     println!("unique icons:     {}", built.icons.len());
+    println!(
+        "unique items:     {} ({} icons of their own, {unique_failed} unreadable, src {src_px:.1} px/cell)",
+        uniques.len(),
+        blobs.len() - built.icons.len()
+    );
     println!(
         "fitted icons:     {} (art aspect differs from footprint)",
         fitted.len()
@@ -973,6 +1175,80 @@ mod tests {
         assert!(check_counts(None, counts(3000, 1500, 0), false).is_ok());
     }
 
+    fn urow(name: &str, dds: Option<&str>, w: i32, h: i32, alt: bool) -> UniqueIn {
+        UniqueIn {
+            name: name.to_string(),
+            dds: dds.map(str::to_string),
+            w,
+            h,
+            alternate_art: alt,
+        }
+    }
+
+    #[test]
+    fn uniques_skip_alternate_art_unnamed_and_artless_rows() {
+        let rows = vec![
+            urow("Quiet Tempest", Some("Art/qt_alt.dds"), 0, 0, true),
+            urow("Quiet Tempest", Some("Art/qt.dds"), 0, 0, false),
+            urow("Quiet Tempest", Some("Art/qt2.dds"), 0, 0, false),
+            urow("", Some("Art/x.dds"), 0, 0, false),
+            urow("No Art", None, 0, 0, false),
+            urow("Empty Art", Some(""), 0, 0, false),
+            urow("Wide", Some("Art/w.dds"), 2, 1, false),
+            urow("Bad Size", Some("Art/b.dds"), 9, 1, false),
+        ];
+        let got = pick_uniques(&rows);
+        assert_eq!(
+            got,
+            vec![
+                ("Quiet Tempest".to_string(), "Art/qt.dds".to_string(), None),
+                ("Wide".to_string(), "Art/w.dds".to_string(), Some((2, 1))),
+                ("Bad Size".to_string(), "Art/b.dds".to_string(), None),
+            ]
+        );
+    }
+
+    #[test]
+    fn unique_cells_from_art_size() {
+        assert_eq!(cells_from_art(212, 316, 105.5), (2, 3));
+        assert_eq!(cells_from_art(106, 106, 105.5), (1, 1));
+        assert_eq!(cells_from_art(10, 2000, 105.5), (1, 8));
+        assert_eq!(cells_from_art(0, 0, 0.0), (1, 1));
+    }
+
+    #[test]
+    fn flask_frames_are_stacked_front_on_top() {
+        // 3 frames of 2x4: front red (left half only), back blue, liquid green (top half only).
+        let mut src = RgbaImage::new(6, 4);
+        for y in 0..4 {
+            src.put_pixel(0, y, image::Rgba([255, 0, 0, 255]));
+            for x in 2..4 {
+                src.put_pixel(x, y, image::Rgba([0, 0, 255, 255]));
+            }
+        }
+        for x in 4..6 {
+            for y in 0..2 {
+                src.put_pixel(x, y, image::Rgba([0, 255, 0, 255]));
+            }
+        }
+        let out = stack_flask_frames("Art/2DItems/Flasks/x.dds", &src).unwrap();
+        assert_eq!(out.dimensions(), (2, 4));
+        assert_eq!(out.get_pixel(0, 3).0, [255, 0, 0, 255]); // front on top
+        assert_eq!(out.get_pixel(1, 0).0, [0, 255, 0, 255]); // liquid over back
+        assert_eq!(out.get_pixel(1, 3).0, [0, 0, 255, 255]); // back shows through
+        assert!(stack_flask_frames("Art/2DItems/Armours/x.dds", &src).is_none());
+        assert!(stack_flask_frames("Art/2DItems/Flasks/x.dds", &RgbaImage::new(2, 4)).is_none());
+    }
+
+    #[test]
+    fn unique_count_checks() {
+        assert!(check_unique_count(None, MIN_UNIQUES, false).is_ok());
+        assert!(check_unique_count(None, MIN_UNIQUES - 1, true).is_err());
+        assert!(check_unique_count(Some(500), 450, false).is_ok());
+        assert!(check_unique_count(Some(500), 449, false).is_err());
+        assert!(check_unique_count(Some(500), 449, true).is_ok());
+    }
+
     #[test]
     fn previous_index_absent_or_unusable() {
         let dir = std::env::temp_dir().join(format!("ff-art-prev-index-{}", std::process::id()));
@@ -992,6 +1268,7 @@ mod tests {
             icon_count: 7,
             classes: vec![],
             bases: vec![],
+            uniques: vec![],
         };
         std::fs::write(&p, serde_json::to_string(&idx).unwrap()).unwrap();
         assert_eq!(previous_counts(&p, false).unwrap(), Some((0, 7)));

@@ -22,7 +22,7 @@ use crate::picker::state::{Chip, PickerState, RarityOp, Step};
 use crate::skin::Skin;
 use crate::skin::editor::{LabelLook, ff_item_label};
 use crate::skin::fonts::small_caps;
-use crate::skin::item_icon::{IconCache, fallback_cells, item_icon_size, paint_item_icon};
+use crate::skin::item_icon::{IconCache, fallback_cells, item_icon_size, paint_item_icon_of};
 use crate::skin::slice;
 use crate::skin::textures::ThreeSlice;
 use crate::skin::widgets::{
@@ -315,7 +315,12 @@ pub(crate) fn rows(item: &Item, state: &PickerState) -> Vec<Row> {
 
 /// The item icon's size (its inventory footprint).
 fn icon_size(item: &Item, icons: &ItemIcons) -> Vec2 {
-    let cells = fallback_cells(icons, item.display_base(), item.filter_class.as_deref());
+    // A unique fills its base's footprint; its own cells only stand in for an unknown base.
+    let known_base = item.display_base().and_then(|b| icons.lookup(b)).is_some();
+    let cells = match item.unique_name().and_then(|u| icons.lookup_unique(u)) {
+        Some(u) if !known_base => u.cells,
+        _ => fallback_cells(icons, item.display_base(), item.filter_class.as_deref()),
+    };
     item_icon_size(cells, ICON_CELL)
 }
 
@@ -472,11 +477,12 @@ pub(crate) fn picker_view(
         ),
         icon,
     );
-    paint_item_icon(
+    paint_item_icon_of(
         ui,
         icon_rect,
         input.icons,
         input.icon_cache,
+        item.unique_name(),
         item.display_base().unwrap_or(""),
         item.filter_class.as_deref(),
     );

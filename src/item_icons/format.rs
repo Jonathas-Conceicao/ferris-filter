@@ -192,6 +192,17 @@ pub struct Index {
     pub icon_count: u32,
     pub classes: Vec<ClassRec>,
     pub bases: Vec<BaseRec>,
+    /// Unique items by name, with their own art (an older index has none).
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub uniques: Vec<UniqueRec>,
+}
+
+/// One unique item's art, keyed by its name (the first name line of identified item text).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UniqueRec {
+    pub name: String,
+    pub icon: u32,
+    pub cells: [u8; 2],
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -55,6 +55,15 @@ struct Loaded {
     index: Index,
     by_name: HashMap<String, usize>,
     class_by_name: HashMap<String, usize>,
+    unique_by_name: HashMap<String, usize>,
+}
+
+/// What the index says about one unique item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UniqueInfo<'a> {
+    pub name: &'a str,
+    pub icon: u32,
+    pub cells: (u8, u8),
 }
 
 /// The lazy item icon source. `Send + Sync`.
@@ -137,6 +146,17 @@ impl ItemIcons {
         }
         let tier = format!("{base} (Tier 1)");
         l.by_name.get(&tier).and_then(|&p| Self::base_at(l, p))
+    }
+
+    /// Find a unique item's own art by its exact name.
+    pub fn lookup_unique(&self, name: &str) -> Option<UniqueInfo<'_>> {
+        let l = self.state()?;
+        let u = l.index.uniques.get(*l.unique_by_name.get(name)?)?;
+        Some(UniqueInfo {
+            name: &u.name,
+            icon: u.icon,
+            cells: (u.cells[0], u.cells[1]),
+        })
     }
 
     /// Every indexed base name in index order (empty when the pack is unavailable). This is the
@@ -290,6 +310,16 @@ fn load(dirs: &[PathBuf], embedded: Option<&[u8]>) -> Result<Loaded, String> {
         }
         class_by_name.entry(c.name.clone()).or_insert(i);
     }
+    let mut unique_by_name = HashMap::with_capacity(index.uniques.len());
+    for (i, u) in index.uniques.iter().enumerate() {
+        if u.icon >= header.count {
+            return Err(format!("unique `{}` names a missing icon", u.name));
+        }
+        if !cells_ok(u.cells) {
+            return Err(format!("unique `{}` has unusable cells", u.name));
+        }
+        unique_by_name.entry(u.name.clone()).or_insert(i);
+    }
 
     Ok(Loaded {
         dir: dir.clone(),
@@ -298,6 +328,7 @@ fn load(dirs: &[PathBuf], embedded: Option<&[u8]>) -> Result<Loaded, String> {
         index,
         by_name,
         class_by_name,
+        unique_by_name,
     })
 }
 
@@ -308,7 +339,8 @@ fn cells_ok(c: [u8; 2]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::format::{
-        BaseRec, BlobIn, ClassRec, FORMAT, INDEX_FILE, PACK_FILE, build_id_hex, write_pack,
+        BaseRec, BlobIn, ClassRec, FORMAT, INDEX_FILE, PACK_FILE, UniqueRec, build_id_hex,
+        write_pack,
     };
     use super::*;
 
@@ -377,6 +409,11 @@ mod tests {
                 base("Waystone (Tier 1)", 0, Some(3), [1, 1], None),
                 base("Uncut Skill Gem", 0, Some(4), [1, 1], None),
             ],
+            uniques: vec![UniqueRec {
+                name: "Test Unique".to_string(),
+                icon: 2,
+                cells: [2, 2],
+            }],
         }
     }
 
@@ -442,6 +479,43 @@ mod tests {
         assert_eq!(ic.lookup("Test Plate").unwrap().defences, 1);
         assert!(ic.source().is_ok());
         assert!(ic.take_warning().is_none());
+    }
+
+    #[test]
+    fn unique_lookup_is_exact() {
+        let ic = fixture();
+        let u = ic.lookup_unique("Test Unique").unwrap();
+        assert_eq!((u.name, u.icon, u.cells), ("Test Unique", 2, (2, 2)));
+        assert!(ic.lookup_unique("test unique").is_none());
+        assert!(ic.lookup_unique("Test Orb").is_none());
+        assert!(ic.lookup("Test Unique").is_none());
+    }
+
+    #[test]
+    fn index_without_uniques_still_loads() {
+        let t = copy_fixture();
+        let s = std::fs::read_to_string(t.path().join(INDEX_FILE)).unwrap();
+        let mut v: serde_json::Value = serde_json::from_str(&s).unwrap();
+        v.as_object_mut().unwrap().remove("uniques");
+        std::fs::write(t.path().join(INDEX_FILE), v.to_string()).unwrap();
+        let ic = ItemIcons::from_dirs(vec![t.path().to_path_buf()]);
+        assert!(ic.lookup("Test Orb").is_some());
+        assert!(ic.lookup_unique("Test Unique").is_none());
+        assert!(ic.take_warning().is_none());
+    }
+
+    #[test]
+    fn unique_icon_out_of_range() {
+        let t = copy_fixture();
+        let s = std::fs::read_to_string(t.path().join(INDEX_FILE)).unwrap();
+        let mut idx: Index = serde_json::from_str(&s).unwrap();
+        idx.uniques[0].icon = 3;
+        std::fs::write(
+            t.path().join(INDEX_FILE),
+            serde_json::to_string(&idx).unwrap(),
+        )
+        .unwrap();
+        assert_dead(t.path());
     }
 
     #[test]

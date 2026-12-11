@@ -1,16 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v0.8.1
-milestone_name: New 1.0 Item Classes
+milestone: v0.8.2
+milestone_name: New Item Art and Uniques
 status: complete
-stopped_at: v0.8.1 shipped (57 and 59 human UAT pending)
-last_updated: "2026-12-11T09:00:00.000Z"
-last_activity: 2026-12-11 -- Phase 60 Release Review complete
+stopped_at: v0.8.2 shipped
+last_updated: "2026-12-11T12:30:00.000Z"
+last_activity: 2026-12-11 -- Milestone v0.8.2 started
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 6
-  completed_plans: 6
+  total_phases: 2
+  completed_phases: 2
+  total_plans: 1
+  completed_plans: 1
   percent: 100
 ---
 
@@ -18,17 +18,17 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-10)
+See: .planning/PROJECT.md (updated 2026-12-11)
 
 **Core value:** `generate` turns the config into a correct, deterministic PoE2 loot filter.
-**Current focus:** Phase 60 — Release Review (complete); next: milestone audit and completion
+**Current focus:** v0.8.2 New Item Art and Uniques — Phase 62 Release Review
 
 ## Current Position
 
-Phase: 60 (Release Review) — COMPLETE (57 and 59 executed, human UAT pending; 58 complete)
+Phase: 62 (Release Review) — COMPLETE
 Plan: 1 of 1
-Status: v0.8.1 shipped 2026-12-11 (audit passed); next: author UAT, then /gsd-new-milestone
-Last activity: 2026-12-11 -- Phase 60 Release Review complete
+Status: v0.8.2 shipped 2026-12-11; next: author UAT of v0.8.1 and v0.8.2, then /gsd-new-milestone
+Last activity: 2026-12-11 -- Milestone v0.8.2 started; v0.8.1 author UAT still pending
 
 ## Performance Metrics
 

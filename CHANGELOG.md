@@ -12,6 +12,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-11
+
+**New item art** — icons from the Path of Exile 2 1.0 client.
+
+### Added
+
+- Unique items show their own art in the item picker. A unique you
+  have not identified yet still shows its base item.
+
+### Changed
+
+- The item icons come from the 1.0 client: the new swords, daggers,
+  traps and shields have their art, and so does every item in the
+  fallback prices. The new uniques make the download about 4 MB
+  larger.
+
 ## [0.8.1] - 2026-12-11
 
 **Path of Exile 2 1.0** — ready for Conquerors of Wraeclast on day

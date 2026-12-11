@@ -1,5 +1,23 @@
 # Milestones
 
+## v0.8.2 — New Item Art and Uniques
+
+**Shipped:** 2026-12-11
+**Phases:** 61-62 (2) · **Plans:** 1 (+ Phase 61 built on topic/dev) · **Tests:** targeted local suites (190), full suite in CI on the tag
+**Timeline:** 2026-12-11
+
+**Delivered:** item art mined from the 1.0 client.
+
+**Key accomplishments:**
+
+1. **1.0 icon pack** — the new swords, daggers, traps and shield classes, and art for every
+   fallback item; flask and charm art frames stacked into one icon.
+2. **Unique art** — `ff-art items` packs 506 uniques from `UniqueStashLayout`; the picker draws an
+   identified unique's own art (an unidentified one keeps its base). Version 0.8.2.
+
+**Audit:** fast patch, no separate audit file: 7/7 requirements, 2/2 phases. Three uniques
+(Zalatl's Ire, Gatecrasher, Silver Wolves Heirloom) have no art file in the client yet.
+
 ## v0.8.1 — New 1.0 Item Classes
 
 **Shipped:** 2026-12-11

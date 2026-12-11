@@ -11,7 +11,8 @@
 - ✅ **v0.7 Initial Public Release and Strictness Selector** — Phases 36-42 (shipped 2026-10-18) — [archive](milestones/v0.7-ROADMAP.md)
 - ✅ **v0.7.2 Small UI Improvements** — Phases 43-50 (shipped 2026-10-24) — [archive](milestones/v0.7.2-ROADMAP.md)
 - ✅ **v0.8.0 Item Picker** — Phases 51-56 (shipped 2026-12-07) — [archive](milestones/v0.8.0-ROADMAP.md)
-- ✅ **v0.8.1 New 1.0 Item Classes** — Phases 57-60 (shipped 2026-12-11)
+- ✅ **v0.8.1 New 1.0 Item Classes** — Phases 57-60 (shipped 2026-12-11) — [archive](milestones/v0.8.1-ROADMAP.md)
+- ✅ **v0.8.2 New Item Art and Uniques** — Phases 61-62 (shipped 2026-12-11)
 
 ## Phases
 
@@ -143,84 +144,55 @@ Full detail: [milestones/v0.8.0-ROADMAP.md](milestones/v0.8.0-ROADMAP.md)
 
 </details>
 
-<details open>
+<details>
 <summary>✅ v0.8.1 New 1.0 Item Classes (Phases 57-60) — SHIPPED 2026-12-11</summary>
 
-- [x] **Phase 57: 1.0 Item Classes** - New weapon and shield classes in the class catalog, the item picker and the sync mapping
-- [x] **Phase 58: Fallback Prices for 1.0** - Removed items deleted, new 1.0 items added with tiers guessed from listing order
-- [x] **Phase 59: Selectable Name Lists** - Names listed in the overlay can be selected and copied
-- [x] **Phase 60: Release Review** - Cleanup, CLAUDE.md, version 0.8.1, changelog draft, author review
+- [x] Phase 57: 1.0 Item Classes (2/2 plans) — completed 2026-12-11
+- [x] Phase 58: Fallback Prices for 1.0 (1/1 plan) — completed 2026-12-11
+- [x] Phase 59: Selectable Name Lists (2/2 plans) — completed 2026-12-11
+- [x] Phase 60: Release Review (1/1 plan) — completed 2026-12-11
+
+Full detail: [milestones/v0.8.1-ROADMAP.md](milestones/v0.8.1-ROADMAP.md)
+
+</details>
+
+<details open>
+<summary>✅ v0.8.2 New Item Art and Uniques (Phases 61-62) — SHIPPED 2026-12-11</summary>
+
+- [x] **Phase 61: Item Art and Unique Icons** - Icon pack from the 1.0 client, each unique's own art in the picker
+- [x] **Phase 62: Release Review** - Targeted tests, docs, version 0.8.2, changelog draft, author review
 
 </details>
 
 ## Phase Details
 
-### Phase 57: 1.0 Item Classes
-**Goal**: The overlay knows the 1.0 weapon and shield classes, so rules and picked items can use them
-**Depends on**: Nothing (independent of 58 and 59)
-**Requirements**: CLS-01, CLS-02, CLS-03, CLS-04, CLS-05
+### Phase 61: Item Art and Unique Icons
+**Goal**: The picker shows 1.0 item art, and an identified unique shows its own art
+**Depends on**: Nothing
+**Requirements**: ART-01, ART-02, ART-03
 **Success Criteria** (what must be TRUE):
-  1. The rule editor's class picker lists One Hand Swords, Two Hand Swords, Daggers and Traps under WEAPONS.
-  2. The class picker's ARMOUR group lists Tower Shields, Crest Shields and Targes instead of Shields, and a rule that still names Shields loads unchanged and shows it on the line of classes outside the groups.
-  3. Copying an item of any of the seven new classes opens it in the item picker: the Base line steps base, class, group (WEAPONS or ARMOUR), Any, and Quality and Sockets are shown as on other gear.
-  4. `sync` writes the plural filter spelling for the seven classes.
-  5. `generate` output and `tests/fixtures/seed-universal.filter` are unchanged (`artifact_guard` passes).
-**Plans**: 2 plans
+  1. The committed pack has the 1.0 classes and art for every fallback item; `installer/verify-icons.sh` passes.
+  2. `ff-art items` packs the unique art and its checks cover the unique count.
+  3. Picking an identified unique (e.g. Amor Mandragora) shows its own art; an unidentified one shows its base.
+**Plans**: built directly on `topic/dev` (06f22c2, 7cc1e4e) before the milestone opened
 
-Plans:
-- [x] 57-01-PLAN.md — 1.0 classes in config.json catalog/classGroups, sync class mapping, catalog/mapping/leftover tests
-- [x] 57-02-PLAN.md — item-text samples for the seven 1.0 classes + picker ladder and gear-line test
-
-### Phase 58: Fallback Prices for 1.0
-**Goal**: The fallback prices match the 1.0 item set from day one of the league
-**Depends on**: Nothing (independent of 57 and 59)
-**Requirements**: FALL-01, FALL-02
-**Success Criteria** (what must be TRUE):
-  1. Items the 1.0 notes list as removed are deleted from `prices-fallback.json`, and the commit that removes them lists the items, the date (2026-12-11) and the league (1.0 Conquerors of Wraeclast).
-  2. The fallback pair still loads, with the anchor orbs first.
-  3. The new 1.0 economy items in categories the fallback already prices (crafting materials, Bloodvials, Mark of Silas, Soul Core of Vizoma, Sevira's Signets) appear in the economy section under Fallback prices, tiered by order within their family.
-**Plans**: 1 plan
-
-Plans:
-- [x] 58-01-PLAN.md — remove the 1.0-removed items, add the 22 new 1.0 economy items at guessed tier floors
-
-### Phase 59: Selectable Name Lists
-**Goal**: Users can copy names the overlay lists, such as base types and mod names
-**Depends on**: Nothing (independent of 57 and 58)
-**Requirements**: UI-01
-**Success Criteria** (what must be TRUE):
-  1. In an editable rule, a quoted-list entry (BaseType, mod names) and the line of classes outside the groups can be selected by dragging, and copied with Ctrl+C or the context menu.
-  2. The same works in a read-only economy rule.
-  3. Selecting never edits the rule or marks anything unapplied, and economy rows still accept no other interaction (no clicks, drags, focus or keys elsewhere).
-  4. There is no copy button.
-**Plans**: 2 plans
-Plans:
-- [x] 59-01-PLAN.md — selectable_text helper, selectable quoted-list entries (editable + read-only), spike and economy browse report
-- [x] 59-02-PLAN.md — selectable leftover classes, rule-level no-edit proofs, CLAUDE.md amendment
-**UI hint**: yes
-
-### Phase 60: Release Review
-**Goal**: v0.8.1 is clean, documented and ready for the author to release
-**Depends on**: Phases 57, 58, 59
+### Phase 62: Release Review
+**Goal**: v0.8.2 is clean, documented and ready for the author to release
+**Depends on**: Phase 61
 **Requirements**: REL-01, REL-02, REL-03, REL-04
 **Success Criteria** (what must be TRUE):
-  1. `cargo test --locked` passes, and no in-milestone bug is mentioned outside `.planning/`.
-  2. CLAUDE.md describes the new classes, the fallback pair notes and selectable lists (no screenshot refresh this milestone).
-  3. `Cargo.toml` reads 0.8.1, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a `## [0.8.1]` draft.
-  4. The author has reviewed and approved `README.md` and the CHANGELOG section.
-**Plans**: 1 plan
-
-Plans:
-- [x] 60-01-PLAN.md — cleanup audit, CLAUDE.md, version 0.8.1, approved changelog, manual-check hand-over
+  1. The targeted local suites pass, and no in-milestone bug is mentioned outside `.planning/`.
+  2. CLAUDE.md and the `ff-art` README describe unique art.
+  3. `Cargo.toml` reads 0.8.2, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a `## [0.8.2]` draft.
+  4. The author has approved the CHANGELOG section.
+**Plans**: 1 plan (inline)
 
 ### Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 57. 1.0 Item Classes | 2/2 | Executed, human UAT pending | - |
-| 58. Fallback Prices for 1.0 | 1/1 | Complete    | 2026-12-11 |
-| 59. Selectable Name Lists | 2/2 | Executed, human UAT pending | - |
-| 60. Release Review | 1/1 | Complete    | 2026-12-11 |
+| 61. Item Art and Unique Icons | built on topic/dev | Complete | 2026-12-11 |
+| 62. Release Review | 1/1 | Complete | 2026-12-11 |
 
 ## Backlog
 

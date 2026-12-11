@@ -130,3 +130,20 @@ fn magic_names_degrade_to_class_without_dictionary() {
     }
     assert!(seen >= 4, "magic-name samples expected, saw {seen}");
 }
+
+#[test]
+fn unique_name_only_for_identified_uniques() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/item-text");
+    let bytes = std::fs::read(dir.join("unique-focus.txt")).unwrap();
+    let item = parse_item(text(&bytes), &EmptyDictionary).unwrap();
+    assert_eq!(item.unique_name(), Some("Quiet Tempest"));
+
+    let unid = "Item Class: Foci\r\nRarity: Unique\r\nCrystal Focus\r\n--------\r\nItem Level: 70\r\n--------\r\nUnidentified\r\n";
+    let item = parse_item(unid, &EmptyDictionary).unwrap();
+    assert!(item.unidentified);
+    assert_eq!(item.unique_name(), None);
+
+    let bytes = std::fs::read(dir.join("unidentified-rare-boots.txt")).unwrap();
+    let item = parse_item(text(&bytes), &EmptyDictionary).unwrap();
+    assert_eq!(item.unique_name(), None);
+}

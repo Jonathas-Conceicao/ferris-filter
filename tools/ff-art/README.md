@@ -45,14 +45,19 @@ inventory icon of every named base type (gems included), keyed by name (first ro
 index is built into `ff.exe`, so rebuild `ff` after a new run; only the pack ships as a file.
 
 - **Reads** `BaseItemTypes` -> `ItemVisualIdentity.DDSFile`, plus `ArmourTypes` and
-  `ItemClasses`, from the install (read-only). The column layout comes from the community
+  `ItemClasses`, from the install (read-only). Unique items come from `UniqueStashLayout`
+  (`Words.Text` -> `ItemVisualIdentity`): alternate art is skipped, the first row per name
+  wins, and their icons follow the base icons in the pack, listed under `uniques` in the
+  index. A unique whose art file is missing from the client is reported and left out.
+  Flask and charm art (`Art/2DItems/Flasks/`) is three frames side by side (front glass, back,
+  liquid); they are stacked into one icon, the front on top. The column layout comes from the community
   dat-schema, fetched at run time and cached in `%TEMP%\ff-art-schema` (never committed). Pass
   `--schema <file>` to pin a known `schema.min.json` offline.
 - **Encodes** each distinct art once at 64 px per inventory cell (premultiplied Lanczos3),
   lossy WebP quality 85. Runs are deterministic: a second run leaves both files byte-identical.
 - **Checks** run before anything is written and fail the run: schema row widths and the
   Chaos / Divine / Exalted Orb anchors must match the game files, bases and icons must not
-  fall below 90% of the previous index (`--accept-drop` allows it, the absolute floors of 3000
+  fall below 90% of the previous index (uniques too, with a floor of 100) (`--accept-drop` allows it, the absolute floors of 3000
   bases and 1500 icons still apply), and at most 2% of bases may lack art. Files are written
   as temp + rename, so a failed run keeps the old pack.
 - **Flags:** `--out <dir>` (default `assets/poe2/items`), `--sheet-dir <dir>` (contact sheets,

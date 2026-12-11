@@ -162,6 +162,16 @@ impl Item {
     pub fn display_base(&self) -> Option<&str> {
         self.base_type.as_deref().or(self.filter_class.as_deref())
     }
+
+    /// The unique's own name, for its own art: only an identified Unique with a name line over
+    /// its base line (an unidentified one shows just its base).
+    pub fn unique_name(&self) -> Option<&str> {
+        (self.rarity == ItemRarity::Unique
+            && !self.unidentified
+            && self.base_line.is_some()
+            && !self.name.is_empty())
+        .then_some(self.name.as_str())
+    }
 }
 
 /// Why a text was refused.

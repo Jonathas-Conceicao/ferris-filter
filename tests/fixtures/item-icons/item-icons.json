@@ -94,5 +94,15 @@
         1
       ]
     }
+  ],
+  "uniques": [
+    {
+      "name": "Test Unique",
+      "icon": 2,
+      "cells": [
+        2,
+        2
+      ]
+    }
   ]
 }

@@ -204,9 +204,27 @@ pub fn paint_item_icon(
     base: &str,
     class: Option<&str>,
 ) -> bool {
+    paint_item_icon_of(ui, rect, icons, cache, None, base, class)
+}
+
+/// [`paint_item_icon`], drawing the unique's own art instead when `unique` names one the index
+/// has; otherwise the base's icon, as before.
+pub fn paint_item_icon_of(
+    ui: &egui::Ui,
+    rect: Rect,
+    icons: &ItemIcons,
+    cache: &mut IconCache,
+    unique: Option<&str>,
+    base: &str,
+    class: Option<&str>,
+) -> bool {
     let painter = ui.painter();
-    if let Some(info) = icons.lookup(base) {
-        if let Some(tex) = cache.texture(ui.ctx(), icons, info.icon) {
+    let icon = unique
+        .and_then(|u| icons.lookup_unique(u))
+        .map(|u| u.icon)
+        .or_else(|| icons.lookup(base).map(|b| b.icon));
+    if let Some(icon) = icon {
+        if let Some(tex) = cache.texture(ui.ctx(), icons, icon) {
             let size = tex.size_vec2();
             if size.x > 0.0 && size.y > 0.0 {
                 let scale = (rect.width() / size.x).min(rect.height() / size.y);
@@ -332,6 +350,48 @@ mod tests {
                 None
             ));
         });
+        out.textures_delta.clear();
+    }
+
+    #[test]
+    fn unique_art_wins_over_the_base_and_falls_back_to_it() {
+        let icons = fixture();
+        let mut cache = IconCache::new();
+        let ctx = egui::Context::default();
+        crate::skin::fonts::install(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let r = Rect::from_min_size(pos2(0.0, 0.0), vec2(64.0, 64.0));
+            // The unique's own art draws even over a base the index does not know.
+            assert!(paint_item_icon_of(
+                ui,
+                r,
+                &icons,
+                &mut cache,
+                Some("Test Unique"),
+                "Nope",
+                None
+            ));
+            // An unknown unique name draws its base.
+            assert!(paint_item_icon_of(
+                ui,
+                r,
+                &icons,
+                &mut cache,
+                Some("Nope"),
+                "Test Orb",
+                None
+            ));
+            assert!(!paint_item_icon_of(
+                ui,
+                r,
+                &icons,
+                &mut cache,
+                Some("Nope"),
+                "Nope",
+                None
+            ));
+        });
+        assert!(cache.failed.is_empty());
         out.textures_delta.clear();
     }
 }

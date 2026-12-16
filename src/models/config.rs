@@ -1347,6 +1347,16 @@ pub struct Config {
     /// existed still loads. An absent list yields an empty group, which the picker omits.
     #[serde(default)]
     pub jewellery_classes: Vec<String>,
+    /// The non-gear class picker groups (currency, gems, endgame items, other). Picker only:
+    /// `generate` never reads them; absent means an empty, omitted group.
+    #[serde(default)]
+    pub currency_classes: Vec<String>,
+    #[serde(default)]
+    pub gem_classes: Vec<String>,
+    #[serde(default)]
+    pub endgame_classes: Vec<String>,
+    #[serde(default)]
+    pub other_classes: Vec<String>,
     pub always_show: AlwaysShow,
     pub fallthrough: String,
     /// Ordered declarative policy rules (RULE-01). Optional during the migration —

@@ -171,86 +171,52 @@ impl Document {
     }
 }
 
-/// The rule unit a divider would hop: its blocks (a whole `# ff:group` run) and line region.
-struct Hop {
-    banner: std::ops::Range<usize>,
-    rule: std::ops::Range<usize>,
-}
-
 impl Document {
-    fn in_economy(&self, header: usize) -> Result<bool, EditError> {
-        let sec = section::find(self).map_err(|e| EditError::EconomyDamaged(e.to_string()))?;
-        Ok(sec.is_some_and(|s| header > s.begin && header < s.end))
+    /// The line range of the section at `ordinal`: its banner to the next banner, or the end of
+    /// the file.
+    fn section_range(&self, banners: &[section::Banner], ordinal: usize) -> std::ops::Range<usize> {
+        let end = banners
+            .get(ordinal + 1)
+            .map_or(self.lines.len(), |b| b.start);
+        banners[ordinal].start..end
     }
 
-    /// The banner unit (three lines plus the blank lines after it) and the line region of the
-    /// rule unit nearest to it in direction `up`, or `None` when that neighbour is not a user
-    /// rule (file edge, another banner, the economy section).
-    fn hop(&self, ordinal: usize, up: bool) -> Result<Option<Hop>, EditError> {
-        let start = self.user_banner(ordinal)?;
-        // Moving down would put the rule above the divider, into the economy section.
-        if !up && self.follows_economy(ordinal) {
-            return Ok(None);
-        }
+    /// The pair of adjacent user sections a move of `ordinal` in direction `up` swaps (upper
+    /// ordinal first), or `None` when the neighbour is not a user section (file edge, the rules
+    /// above the first divider, the economy section).
+    fn swap_pair(&self, ordinal: usize, up: bool) -> Result<Option<(usize, usize)>, EditError> {
+        self.user_banner(ordinal)?;
         let banners = section::banners(self);
-        let mut be = start + 3;
-        while self.lines.get(be).is_some_and(is_blank) {
-            be += 1;
-        }
-        let infos = self.infos();
-        let nearest = if up {
-            let blk = infos.iter().rev().find(|i| i.span.end <= start);
-            let prev_banner_end = ordinal.checked_sub(1).map(|k| banners[k].start + 3);
-            match (blk, prev_banner_end) {
-                (Some(b), Some(pe)) if pe > b.span.end => None,
-                (Some(b), _) => Some(b),
-                (None, _) => None,
+        let other = if up {
+            match ordinal.checked_sub(1) {
+                Some(k) => k,
+                None => return Ok(None),
             }
         } else {
-            let blk = infos.iter().find(|i| i.span.start >= start + 3);
-            let next_banner = banners.get(ordinal + 1).map(|b| b.start);
-            match (blk, next_banner) {
-                (Some(b), Some(nb)) if nb < b.span.start => None,
-                (Some(b), _) => Some(b),
-                (None, _) => None,
+            ordinal + 1
+        };
+        match banners.get(other) {
+            Some(b) if b.kind == BannerKind::Section => {
+                Ok(Some((ordinal.min(other), ordinal.max(other))))
             }
-        };
-        let Some(near) = nearest else {
-            return Ok(None);
-        };
-        if self.in_economy(near.header)? {
-            return Ok(None);
+            _ => Ok(None),
         }
-        let g = group::analyze(self);
-        let members = g.members(g.rule_of(near.id));
-        let pos = |id: BlockId| {
-            infos
-                .iter()
-                .find(|i| i.id == id)
-                .map(|i| i.span.start..i.unit.end)
-        };
-        let (Some(first), Some(last)) = (
-            members.first().and_then(|&m| pos(m)),
-            members.last().and_then(|&m| pos(m)),
-        ) else {
-            return Ok(None);
-        };
-        Ok(Some(Hop {
-            banner: start..be,
-            rule: first.start..last.end,
-        }))
     }
 
-    /// Whether the divider can move one rule (or one whole group run) in direction `up`. Always
-    /// false for the economy banner.
+    /// Whether the section can swap places with the user section next to it in direction `up`.
+    /// Always false for the economy banner.
     pub fn section_can_move(&self, ordinal: usize, up: bool) -> bool {
-        matches!(self.hop(ordinal, up), Ok(Some(_)))
+        matches!(self.swap_pair(ordinal, up), Ok(Some(_)))
     }
 
-    /// Move the divider past the nearest rule unit. Lines between the two units stay where they
-    /// are, so a move down followed by a move up restores the original bytes.
+    /// Swap the whole section (banner and rules) with the user section next to it. The blank
+    /// lines that end each section stay where they are, so a move down followed by a move up
+    /// restores the original bytes.
     pub fn move_section(&mut self, ordinal: usize, up: bool) -> Result<(), EditError> {
-        let hop = self.hop(ordinal, up)?.ok_or(EditError::NoNeighbour)?;
+        let (upper, lower) = self.swap_pair(ordinal, up)?.ok_or(EditError::NoNeighbour)?;
+        let banners = section::banners(self);
+        let a = self.section_range(&banners, upper);
+        let b = self.section_range(&banners, lower);
         let eol = self.last_eol();
         let mut old = self.lines.clone();
         let last = old.len() - 1;
@@ -258,30 +224,48 @@ impl Document {
         if was_unterminated {
             old[last] = Line::new(old[last].text().to_string(), eol);
         }
-        let (b, r) = (hop.banner, hop.rule);
-        let mut new;
-        if up {
-            // rule, strays, banner  ->  banner, strays, rule
-            new = old[..r.start].to_vec();
-            new.extend_from_slice(&old[b.clone()]);
-            new.extend_from_slice(&old[r.end..b.start]);
-            new.extend_from_slice(&old[r]);
-            new.extend_from_slice(&old[b.end..]);
-        } else {
-            // banner, strays, rule  ->  rule, strays, banner
-            new = old[..b.start].to_vec();
-            new.extend_from_slice(&old[r.clone()]);
-            new.extend_from_slice(&old[b.end..r.start]);
-            new.extend_from_slice(&old[b]);
-            new.extend_from_slice(&old[r.end..]);
-        }
+        // Each section is its content plus the blank lines that end it.
+        let content_end = |r: &std::ops::Range<usize>| {
+            let mut e = r.end;
+            while e > r.start && is_blank(&old[e - 1]) {
+                e -= 1;
+            }
+            e
+        };
+        let (ac, bc) = (content_end(&a), content_end(&b));
+        let mut new = old[..a.start].to_vec();
+        new.extend_from_slice(&old[b.start..bc]);
+        new.extend_from_slice(&old[ac..a.end]);
+        new.extend_from_slice(&old[a.start..ac]);
+        new.extend_from_slice(&old[bc..b.end]);
+        new.extend_from_slice(&old[b.end..]);
         if was_unterminated
             && let Some(l) = new.last_mut()
             && !l.text().is_empty()
         {
             *l = Line::new(l.text().to_string(), Eol::None);
         }
-        self.commit_unchanged(new)
+        // The blocks keep their texts; only the two sections' blocks trade places.
+        let infos = self.infos();
+        let band = |start: usize| {
+            if start < a.start {
+                0
+            } else if b.contains(&start) {
+                1
+            } else if a.contains(&start) {
+                2
+            } else {
+                3
+            }
+        };
+        let mut order: Vec<&super::structure::Info> = infos.iter().collect();
+        order.sort_by_key(|i| (band(i.span.start), i.span.start));
+        let ids = order.iter().map(|i| Some(i.id)).collect();
+        let expected = order
+            .iter()
+            .map(|i| self.span_texts(i.span.clone()))
+            .collect();
+        self.commit_structural(new, ids, expected).map(|_| ())
     }
 }
 

@@ -49,6 +49,11 @@ index is built into `ff.exe`, so rebuild `ff` after a new run; only the pack shi
   (`Words.Text` -> `ItemVisualIdentity`): alternate art is skipped, the first row per name
   wins, and their icons follow the base icons in the pack, listed under `uniques` in the
   index. A unique whose art file is missing from the client is reported and left out.
+  Unique relics are not in that table: the game draws one unique art per relic size
+  (`RelicUnique<size>` beside `RelicBase<size>`), packed as the base's `unique_icon`; a size
+  whose file is missing (1x2 today) is noted and its uniques draw the base. Unique precursor
+  tablets work the same way, one art per kind (`PrecursorTablet<Kind>Unique1`; the Overseer
+  tablet's art is named `Boss`; Temple has none).
   Flask and charm art (`Art/2DItems/Flasks/`) is three frames side by side (front glass, back,
   liquid); they are stacked into one icon, the front on top. The column layout comes from the community
   dat-schema, fetched at run time and cached in `%TEMP%\ff-art-schema` (never committed). Pass

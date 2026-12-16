@@ -3836,22 +3836,61 @@ Show
     }
 
     #[test]
-    fn move_section_changes_only_the_banner_position() {
+    fn move_section_swaps_whole_sections() {
         let mut wf = WorkingFilter::from_text(&sectioned());
+        let original = wf.text();
         let ids: Vec<BlockId> = wf.rows().iter().map(|r| r.id).collect();
-        assert!(wf.sections()[0].can_move_up);
-        let out = wf.apply_action(RowAction::MoveSection(0, Dir::Up));
-        assert!(out.changed);
-        assert_eq!(wf.rows().iter().map(|r| r.id).collect::<Vec<_>>(), ids);
-        assert_eq!(
-            wf.rows()[0].section,
-            Some(0),
-            "the first rule joined Leveling"
-        );
-        let before = wf.text();
+        let secs: Vec<Option<usize>> = wf.rows().iter().map(|r| r.section).collect();
+        // Leveling is the first section: above it are rules outside any section.
+        assert!(!wf.sections()[0].can_move_up);
+        assert!(wf.sections()[0].can_move_down);
+        // Endgame cannot swap with the economy section.
+        assert!(wf.sections()[1].can_move_up && !wf.sections()[1].can_move_down);
         let out = wf.apply_action(RowAction::MoveSection(0, Dir::Up));
         assert!(!out.changed && out.status.is_some());
-        assert_eq!(wf.text(), before);
+        assert_eq!(wf.text(), original);
+
+        let out = wf.apply_action(RowAction::MoveSection(0, Dir::Down));
+        assert!(out.changed);
+        assert_eq!(wf.sections()[0].name, "Endgame");
+        assert_eq!(wf.sections()[1].name, "Leveling");
+        let lev: Vec<BlockId> = ids
+            .iter()
+            .zip(&secs)
+            .filter(|(_, s)| **s == Some(0))
+            .map(|(i, _)| *i)
+            .collect();
+        let end: Vec<BlockId> = ids
+            .iter()
+            .zip(&secs)
+            .filter(|(_, s)| **s == Some(1))
+            .map(|(i, _)| *i)
+            .collect();
+        let mut want = vec![ids[0]];
+        want.extend(&end);
+        want.extend(&lev);
+        let now: Vec<BlockId> = wf.rows().iter().map(|r| r.id).collect();
+        assert_eq!(
+            &now[..want.len()],
+            &want[..],
+            "Endgame's rules now come first"
+        );
+        for id in &end {
+            assert_eq!(
+                wf.rows().iter().find(|r| r.id == *id).unwrap().section,
+                Some(0)
+            );
+        }
+        for id in &lev {
+            assert_eq!(
+                wf.rows().iter().find(|r| r.id == *id).unwrap().section,
+                Some(1)
+            );
+        }
+        // Moving it back restores the file byte for byte.
+        let out = wf.apply_action(RowAction::MoveSection(1, Dir::Up));
+        assert!(out.changed);
+        assert_eq!(wf.text(), original);
     }
 
     #[test]

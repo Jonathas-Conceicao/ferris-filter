@@ -12,7 +12,8 @@
 - ✅ **v0.7.2 Small UI Improvements** — Phases 43-50 (shipped 2026-10-24) — [archive](milestones/v0.7.2-ROADMAP.md)
 - ✅ **v0.8.0 Item Picker** — Phases 51-56 (shipped 2026-12-07) — [archive](milestones/v0.8.0-ROADMAP.md)
 - ✅ **v0.8.1 New 1.0 Item Classes** — Phases 57-60 (shipped 2026-12-11) — [archive](milestones/v0.8.1-ROADMAP.md)
-- ✅ **v0.8.2 New Item Art and Uniques** — Phases 61-62 (shipped 2026-12-11)
+- ✅ **v0.8.2 New Item Art and Uniques** — Phases 61-62 (shipped 2026-12-11) — [archive](milestones/v0.8.2-ROADMAP.md)
+- ✅ **v0.8.3 New Unique Art and Missing Classes** — Phases 63-64 (shipped 2026-12-16)
 
 ## Phases
 
@@ -156,34 +157,42 @@ Full detail: [milestones/v0.8.1-ROADMAP.md](milestones/v0.8.1-ROADMAP.md)
 
 </details>
 
-<details open>
+<details>
 <summary>✅ v0.8.2 New Item Art and Uniques (Phases 61-62) — SHIPPED 2026-12-11</summary>
 
 - [x] **Phase 61: Item Art and Unique Icons** - Icon pack from the 1.0 client, each unique's own art in the picker
 - [x] **Phase 62: Release Review** - Targeted tests, docs, version 0.8.2, changelog draft, author review
 
+Full detail: [milestones/v0.8.2-ROADMAP.md](milestones/v0.8.2-ROADMAP.md)
+
 </details>
+
+### ✅ v0.8.3 New Unique Art and Missing Classes (Phases 63-64) — SHIPPED 2026-12-16
+
+- [x] **Phase 63: Sections, Unique Art and Classes** - Whole-section arrows, unique relic and tablet art, non-gear class groups
+- [x] **Phase 64: Release Review** - Targeted tests, docs, version 0.8.3, changelog draft, author review
 
 ## Phase Details
 
-### Phase 61: Item Art and Unique Icons
-**Goal**: The picker shows 1.0 item art, and an identified unique shows its own art
+### Phase 63: Sections, Unique Art and Classes
+**Goal**: Section arrows move whole sections, unique relics and tablets show unique art, and every PoE2 class a filter uses is in the class picker
 **Depends on**: Nothing
-**Requirements**: ART-01, ART-02, ART-03
+**Requirements**: SEC-01, ART-04, ART-05, CLS-01, CLS-02
 **Success Criteria** (what must be TRUE):
-  1. The committed pack has the 1.0 classes and art for every fallback item; `installer/verify-icons.sh` passes.
-  2. `ff-art items` packs the unique art and its checks cover the unique count.
-  3. Picking an identified unique (e.g. Amor Mandragora) shows its own art; an unidentified one shows its base.
-**Plans**: built directly on `topic/dev` (06f22c2, 7cc1e4e) before the milestone opened
+  1. A section's arrows swap it with the neighbouring user section; down then up is byte-exact.
+  2. Picking The Desperate Alliance (Vase Relic) shows the unique relic art; a unique tablet shows its kind's unique art.
+  3. The class picker lists CURRENCY, GEMS, ENDGAME and OTHER after the gear groups; `generate` output is unchanged.
+  4. A picked Relic cycles `Vase Relic` -> `Relics` -> `OTHER` -> `Any`; gear lines stay gear-only.
+**Plans**: built inline (SEC-01 and ART-04 on `topic/dev` before the milestone opened)
 
-### Phase 62: Release Review
-**Goal**: v0.8.2 is clean, documented and ready for the author to release
-**Depends on**: Phase 61
+### Phase 64: Release Review
+**Goal**: v0.8.3 is clean, documented and ready for the author to release
+**Depends on**: Phase 63
 **Requirements**: REL-01, REL-02, REL-03, REL-04
 **Success Criteria** (what must be TRUE):
   1. The targeted local suites pass, and no in-milestone bug is mentioned outside `.planning/`.
-  2. CLAUDE.md and the `ff-art` README describe unique art.
-  3. `Cargo.toml` reads 0.8.2, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a `## [0.8.2]` draft.
+  2. CLAUDE.md and the `ff-art` README describe the changes.
+  3. `Cargo.toml` reads 0.8.3, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a `## [0.8.3]` draft.
   4. The author has approved the CHANGELOG section.
 **Plans**: 1 plan (inline)
 
@@ -191,8 +200,8 @@ Full detail: [milestones/v0.8.1-ROADMAP.md](milestones/v0.8.1-ROADMAP.md)
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 61. Item Art and Unique Icons | built on topic/dev | Complete | 2026-12-11 |
-| 62. Release Review | 1/1 | Complete | 2026-12-11 |
+| 63. Sections, Unique Art and Classes | inline | Complete | 2026-12-16 |
+| 64. Release Review | 1/1 | Complete | 2026-12-16 |
 
 ## Backlog
 

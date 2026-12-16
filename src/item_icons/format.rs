@@ -221,6 +221,10 @@ pub struct BaseRec {
     pub cells: [u8; 2],
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub def: Option<u8>,
+    /// The art the game draws for any unique of this base when it has no art of its own (relics:
+    /// one unique art per size). Absent for most bases and in an older index.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub unique_icon: Option<u32>,
 }
 
 #[cfg(test)]
@@ -345,9 +349,10 @@ mod tests {
             class: None,
             cells: [1, 1],
             def: None,
+            unique_icon: None,
         };
         let s = serde_json::to_string(&r).unwrap();
-        assert!(!s.contains("class") && !s.contains("def"));
+        assert!(!s.contains("class") && !s.contains("def") && !s.contains("unique_icon"));
         let back: BaseRec = serde_json::from_str(&s).unwrap();
         assert_eq!(back.class, None);
     }

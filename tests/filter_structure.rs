@@ -321,98 +321,94 @@ fn banner(name: &str) -> String {
 }
 
 #[test]
-fn divider_move_is_its_own_inverse() {
+fn section_swap_is_its_own_inverse() {
     for eol in ["\n", "\r\n"] {
         let src = format!(
-            "Show\n\tRarity Rare\n\n{}\n# stray note\nHide\n\tRarity Normal\n\nShow\n\tClass \"Rings\"\n",
-            banner("Mid")
+            "Show\n\tRarity Rare\n\n{}\n# stray note\nHide\n\tRarity Normal\n\n{}Show\n\tClass \"Rings\"\n\nShow\n\tClass \"Belts\"\n",
+            banner("A"),
+            banner("B")
         )
         .replace('\n', eol);
         let mut d = parse(src.as_bytes()).unwrap();
         let ids: Vec<BlockId> = d.blocks().map(|b| b.id()).collect();
+        // The rule above A belongs to no section, so A cannot move up; B is the last section.
+        assert!(!d.section_can_move(0, true));
         assert!(d.section_can_move(0, false));
-        assert!(d.section_can_move(0, true));
+        assert!(d.section_can_move(1, true));
+        assert!(!d.section_can_move(1, false));
         d.move_section(0, false).unwrap();
-        assert_eq!(d.blocks().map(|b| b.id()).collect::<Vec<_>>(), ids);
-        let down = d.serialize();
-        assert_ne!(down, src);
-        let at = down.find("# ff:section").unwrap();
-        assert!(
-            down[..at].contains("Hide"),
-            "banner is now below the second rule"
+        assert_eq!(
+            d.blocks().map(|b| b.id()).collect::<Vec<_>>(),
+            vec![ids[0], ids[2], ids[3], ids[1]],
+            "B's rules now come before A's"
         );
-        assert!(
-            down[at..].contains("Class"),
-            "third rule is below the banner"
-        );
-        d.move_section(0, true).unwrap();
+        let want = format!(
+            "Show\n\tRarity Rare\n\n{}Show\n\tClass \"Rings\"\n\nShow\n\tClass \"Belts\"\n\n{}\n# stray note\nHide\n\tRarity Normal\n",
+            banner("B"),
+            banner("A")
+        )
+        .replace('\n', eol);
+        assert_bytes_eq("swap down", d.serialize().as_bytes(), want.as_bytes());
+        let names: Vec<String> = section::banners(&d).into_iter().map(|b| b.name).collect();
+        assert_eq!(names, ["B", "A"]);
+        d.move_section(1, true).unwrap();
         assert_bytes_eq(
-            "move down then up",
+            "swap down then up",
             d.serialize().as_bytes(),
             src.as_bytes(),
         );
+        assert_eq!(d.blocks().map(|b| b.id()).collect::<Vec<_>>(), ids);
     }
 }
 
 #[test]
-fn divider_move_keeps_unterminated_last_line() {
-    // The banner is followed directly by the unterminated rule (a trailing blank line cannot
-    // carry "no terminator", so a blank last line is not exercised here).
-    let src = format!("Show\n\n{}Hide", banner("A"));
+fn section_swap_keeps_unterminated_last_line() {
+    let src = format!("Show\n\n{}Hide\n\n{}Show", banner("A"), banner("B"));
     let mut d = parse(src.as_bytes()).unwrap();
     d.move_section(0, false).unwrap();
-    d.move_section(0, true).unwrap();
+    let out = d.serialize();
+    assert!(
+        out.ends_with("Hide"),
+        "the last line stays unterminated: {out:?}"
+    );
+    d.move_section(1, true).unwrap();
     assert_bytes_eq("unterminated", d.serialize().as_bytes(), src.as_bytes());
 }
 
 #[test]
-fn divider_steps_over_a_group_run() {
+fn section_swap_moves_a_group_run_whole() {
     let group = "# ff:group abc123 1/2\nShow\n\tBaseArmour > 0\n\n# ff:group abc123 2/2\nShow\n\tBaseArmour > 0\n";
-    let src = format!("{}\n{group}\nHide\n", banner("S"));
+    let src = format!("{}\n{group}\n{}\nHide\n", banner("S"), banner("T"));
     let mut d = parse(src.as_bytes()).unwrap();
-    let ids: Vec<BlockId> = d.blocks().map(|b| b.id()).collect();
-    assert_eq!(
-        ferrisfilter::filter::group::analyze(&d)
-            .members(ids[0])
-            .len(),
-        2
-    );
-    d.move_section(0, false).unwrap();
+    d.move_section(1, true).unwrap();
     let out = d.serialize();
-    assert!(out.starts_with(&format!("{group}\n{RULE}\n# ff:section S")));
+    assert!(out.starts_with(&format!(
+        "{}\nHide\n\n{}\n{group}",
+        banner("T"),
+        banner("S")
+    )));
     let again = parse(out.as_bytes()).unwrap();
     let nid: Vec<BlockId> = again.blocks().map(|b| b.id()).collect();
     let g = ferrisfilter::filter::group::analyze(&again);
-    assert_eq!(g.members(nid[0]).len(), 2, "run still valid");
-    assert!(!g.is_broken(nid[0]) && !g.is_broken(nid[1]));
-    d.move_section(0, true).unwrap();
+    assert_eq!(g.members(nid[1]).len(), 2, "run still valid");
+    assert!(!g.is_broken(nid[1]) && !g.is_broken(nid[2]));
+    d.move_section(0, false).unwrap();
     assert_bytes_eq(
-        "group move inverse",
+        "group swap inverse",
         d.serialize().as_bytes(),
         src.as_bytes(),
     );
 }
 
 #[test]
-fn rule_hops_a_divider_into_the_next_section() {
-    // X sits directly above the divider; hopping it makes it the first rule of that section.
-    let src = format!(
-        "Show\n\tRarity Rare\n\n{}\nHide\n\tRarity Normal\n",
-        banner("Next")
-    );
+fn an_empty_section_swaps_too() {
+    let src = format!("{}\n{}\nHide\n", banner("Empty"), banner("Full"));
     let mut d = parse(src.as_bytes()).unwrap();
-    let ids: Vec<BlockId> = d.blocks().map(|b| b.id()).collect();
-    d.move_section(0, true).unwrap();
-    assert_eq!(
-        d.blocks().map(|b| b.id()).collect::<Vec<_>>(),
-        ids,
-        "rule order unchanged"
-    );
-    let want = format!(
-        "{}\nShow\n\tRarity Rare\n\nHide\n\tRarity Normal\n",
-        banner("Next")
-    );
-    assert_bytes_eq("hop", d.serialize().as_bytes(), want.as_bytes());
+    d.move_section(0, false).unwrap();
+    let want = format!("{}\nHide\n\n{}", banner("Full"), banner("Empty"));
+    assert_bytes_eq("empty swap", d.serialize().as_bytes(), want.as_bytes());
+    d.move_section(1, true).unwrap();
+    assert_bytes_eq("empty inverse", d.serialize().as_bytes(), src.as_bytes());
 }
 
 #[test]
@@ -428,8 +424,8 @@ fn nothing_crosses_the_economy_banner() {
     assert!(!d.section_can_move(1, true));
     assert!(!d.section_can_move(1, false));
     assert!(
-        d.section_can_move(0, false),
-        "Hide is a user rule below the divider"
+        !d.section_can_move(0, false),
+        "a user section never swaps with the economy section"
     );
     assert!(matches!(
         d.move_section(1, true),
@@ -450,10 +446,7 @@ fn nothing_crosses_the_economy_banner() {
     // The last user rule cannot pass the economy banner; economy blocks are fixed.
     assert!(!d.move_run_to(&[ids[1]], MoveDest::End).unwrap());
     assert!(d.move_run_to(&[ids[2]], MoveDest::Before(ids[0])).is_err());
-    // The user divider may pass Hide, but then nothing further down is a user rule.
-    d.move_section(0, false).unwrap();
-    assert!(!d.section_can_move(0, false));
-    d.move_section(0, true).unwrap();
+    assert!(d.move_section(0, false).is_err());
     assert_bytes_eq(
         "economy untouched",
         d.serialize().as_bytes(),

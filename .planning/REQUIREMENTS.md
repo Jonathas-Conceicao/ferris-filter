@@ -1,56 +1,68 @@
-# Requirements: FerrisFilter v0.8.2 New Item Art and Uniques
+# Requirements: FerrisFilter v0.8.3 New Unique Art and Missing Classes
 
-**Defined:** 2026-12-11
+**Defined:** 2026-12-16
 **Core Value:** `generate` turns the config into a correct, deterministic PoE2 loot filter.
-**Milestone goal:** ship the item art mined from the 1.0 client (the refreshed icon pack and each
-unique's own art in the item picker) as a fast patch.
+**Milestone goal:** a fast patch: section arrows that move whole sections, art for unique relics
+and unique tablets, and the non-gear PoE2 classes in the overlay's class catalog.
 
-**Source:** the installed 1.0 client, read by `ff-art items` (`BaseItemTypes`,
-`ItemVisualIdentity`, `ArmourTypes`, `ItemClasses`, `UniqueStashLayout`, `Words`).
+## v0.8.3 Requirements
 
-## v0.8.2 Requirements
+### Sections (SEC)
 
-### Icon pack (ART)
+- [x] **SEC-01**: A section header's up / down arrows swap the whole section (banner and rules)
+  with the user section above / below it, as one pending edit; down then up restores the bytes.
+  The first section never moves above the rules outside any section and no section swaps with the
+  economy section (the arrow is a padlock saying why).
 
-- [x] **ART-01**: The committed icon pack and index are rebuilt from the 1.0 client: the 1.0
-  swords, daggers and traps, `Tower Shields` / `Crest Shields` / `Targes` in place of `Shields`,
-  and every `prices-fallback.json` item has art.
-- [x] **ART-02**: `ff-art items` also packs each unique's own art from `UniqueStashLayout`
-  (alternate art skipped, first row per name), listed under an optional `uniques` list in the
-  index after the base icons; an index without the list still loads. Flask and charm art (three
-  frames side by side) is stacked into one icon. A run fails on fewer than 100
-  uniques or a drop over 10% against the previous index unless `--accept-drop`.
-- [x] **ART-03**: The item picker draws an identified Unique's own art (aspect-fit in its base's
-  footprint) when the index has its name; an unidentified Unique, or one the index lacks, draws
-  its base icon.
+### Unique art (ART)
+
+- [x] **ART-04**: A base may carry an optional `unique_icon` in the index, drawn for an identified
+  unique with no art of its own; `ff-art items` fills it for relics (`RelicUnique<size>` beside
+  `RelicBase<size>`; a size with no file keeps the base).
+- [x] **ART-05**: `ff-art items` also fills `unique_icon` for precursor tablets: one unique art per
+  tablet kind (the kind's only unique art, or its first, `...Unique1`, when it has several; Temple
+  has none and keeps the base).
+
+### Classes (CLS)
+
+- [x] **CLS-01**: The overlay class catalog (`config.json`, read by the class picker and the item
+  picker's class-group step) adds four groups after the gear groups: **CURRENCY** (Stackable
+  Currency, Omen, Augment, Incubators, Coin), **GEMS** (Skill Gems, Support Gems, Uncut Skill
+  Gems, Uncut Support Gems, Uncut Spirit Gems), **ENDGAME** (Waystones, Tablet, Map Fragments,
+  Pinnacle Keys, Vault Keys, Expedition Logbooks, Trial Coins, Breachstones, Memories) and
+  **OTHER** (Relics, Quest Items, Wombgifts). `generate` output is unchanged.
+- [x] **CLS-02**: The item picker's gear lines stay gear-only (WEAPONS / ARMOUR), and currency and
+  gems keep their `<base>` <-> `<class>` cycle; a picked Relic offers `<base>` -> `Relics` ->
+  `OTHER` -> `Any`.
 
 ### Release Review (REL)
 
 - [x] **REL-01**: Code cleanup with no in-milestone bug mentioned outside `.planning/`; the
-  targeted local suites pass (lib icon and picker tests, `picker_corpus`, `item_icons_pack`,
-  `ff-art`); CI runs the full suite on the tag.
-- [x] **REL-02**: CLAUDE.md and the `ff-art` README describe unique art (no README or screenshot
-  changes).
-- [x] **REL-03**: `Cargo.toml` reads 0.8.2, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a
-  `## [0.8.2]` draft.
+  targeted local suites pass; CI runs the full suite on the tag.
+- [x] **REL-02**: CLAUDE.md and the `ff-art` README describe the changes (no README changes).
+- [x] **REL-03**: `Cargo.toml` reads 0.8.3, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a
+  `## [0.8.3]` draft.
 - [x] **REL-04**: The author has reviewed and approved the CHANGELOG section.
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| `config.json` rules naming Shields | Backlog 999.30; generated Targes still skip the gear rules |
-| Unique names in the base dictionary or rules | Filters cannot target a unique by name; art only |
-| Real fallback tiers for the 1.0 items | Needs league data |
+| Transcendent Arm / Leg, Sanctified Relics | Metadata only, no player item has them |
+| One / Two Hand Axes, Claws, Flails | Not in game for players yet |
+| Per-name art for unique tablets | No client table maps a unique tablet name to its art |
+| Art for Zalatl's Ire and Gatecrasher | Not in the client yet; a later `ff-art items` run picks them up |
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| ART-01 | Phase 61 | Complete |
-| ART-02 | Phase 61 | Complete |
-| ART-03 | Phase 61 | Complete |
-| REL-01 | Phase 62 | Complete |
-| REL-02 | Phase 62 | Complete |
-| REL-03 | Phase 62 | Complete |
-| REL-04 | Phase 62 | Complete |
+| SEC-01 | Phase 63 | Complete |
+| ART-04 | Phase 63 | Complete |
+| ART-05 | Phase 63 | Complete |
+| CLS-01 | Phase 63 | Complete |
+| CLS-02 | Phase 63 | Complete |
+| REL-01 | Phase 64 | Complete |
+| REL-02 | Phase 64 | Complete |
+| REL-03 | Phase 64 | Complete |
+| REL-04 | Phase 64 | Complete |

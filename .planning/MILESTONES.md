@@ -1,5 +1,25 @@
 # Milestones
 
+## v0.8.3 — New Unique Art and Missing Classes
+
+**Shipped:** 2026-12-16
+**Phases:** 63-64 (2) · **Plans:** 1 · **Tests:** targeted local suites, full suite in CI on the tag
+**Timeline:** 2026-12-16
+
+**Delivered:** the rest of the item classes and unique art for relics and tablets.
+
+**Key accomplishments:**
+
+1. **Section arrows** — a section's arrows swap the whole section with the user section above or
+   below it.
+2. **Base unique art** — `BaseRec.unique_icon`: unique relics (one art per size) and precursor
+   tablets (one per kind) draw the unique art; Urn Relic and Temple Tablet have none in the client.
+3. **Class groups** — CURRENCY, GEMS, ENDGAME and OTHER in the class catalog (`Map Fragments`
+   shown as `Fragments`); the item picker cycles a relic through OTHER. Version 0.8.3.
+
+**Audit:** fast patch, no separate audit file: 9/9 requirements, 2/2 phases. Zalatl's Ire and
+Gatecrasher still have no art file in the client.
+
 ## v0.8.2 — New Item Art and Uniques
 
 **Shipped:** 2026-12-11

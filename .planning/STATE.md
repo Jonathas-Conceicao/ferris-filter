@@ -1,11 +1,11 @@
 ---
 gsd_state_version: 1.0
-milestone: v0.8.2
-milestone_name: New Item Art and Uniques
+milestone: v0.8.3
+milestone_name: New Unique Art and Missing Classes
 status: complete
-stopped_at: v0.8.2 shipped
-last_updated: "2026-12-11T12:30:00.000Z"
-last_activity: 2026-12-11 -- Milestone v0.8.2 started
+stopped_at: v0.8.3 shipped
+last_updated: "2026-12-16T12:00:00.000Z"
+last_activity: 2026-12-16 -- Milestone v0.8.3 started
 progress:
   total_phases: 2
   completed_phases: 2
@@ -18,17 +18,17 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-11)
+See: .planning/PROJECT.md (updated 2026-12-16)
 
 **Core value:** `generate` turns the config into a correct, deterministic PoE2 loot filter.
-**Current focus:** v0.8.2 New Item Art and Uniques — Phase 62 Release Review
+**Current focus:** v0.8.3 New Unique Art and Missing Classes — Phase 64 Release Review
 
 ## Current Position
 
-Phase: 62 (Release Review) — COMPLETE
+Phase: 64 (Release Review) — COMPLETE
 Plan: 1 of 1
-Status: v0.8.2 shipped 2026-12-11; next: author UAT of v0.8.1 and v0.8.2, then /gsd-new-milestone
-Last activity: 2026-12-11 -- Milestone v0.8.2 started; v0.8.1 author UAT still pending
+Status: v0.8.3 shipped 2026-12-16; next: author UAT (v0.8.1 checks, an identified unique, a unique relic and a Fragments class pick in game), then /gsd-new-milestone
+Last activity: 2026-12-16 -- Milestone v0.8.3 started; v0.8.1 and v0.8.2 author UAT still pending
 
 ## Performance Metrics
 

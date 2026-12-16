@@ -209,6 +209,20 @@ pub fn paint_item_icon(
 
 /// [`paint_item_icon`], drawing the unique's own art instead when `unique` names one the index
 /// has; otherwise the base's icon, as before.
+/// The icon drawn for an item: an identified unique's own art, else its base's unique art (one
+/// per relic size), else the base art.
+pub fn icon_for(icons: &ItemIcons, unique: Option<&str>, base: &str) -> Option<u32> {
+    let base_info = icons.lookup(base);
+    unique
+        .and_then(|u| {
+            icons
+                .lookup_unique(u)
+                .map(|u| u.icon)
+                .or_else(|| base_info.and_then(|b| b.unique_icon))
+        })
+        .or_else(|| base_info.map(|b| b.icon))
+}
+
 pub fn paint_item_icon_of(
     ui: &egui::Ui,
     rect: Rect,
@@ -219,10 +233,7 @@ pub fn paint_item_icon_of(
     class: Option<&str>,
 ) -> bool {
     let painter = ui.painter();
-    let icon = unique
-        .and_then(|u| icons.lookup_unique(u))
-        .map(|u| u.icon)
-        .or_else(|| icons.lookup(base).map(|b| b.icon));
+    let icon = icon_for(icons, unique, base);
     if let Some(icon) = icon {
         if let Some(tex) = cache.texture(ui.ctx(), icons, icon) {
             let size = tex.size_vec2();
@@ -393,5 +404,19 @@ mod tests {
         });
         assert!(cache.failed.is_empty());
         out.textures_delta.clear();
+    }
+
+    #[test]
+    fn icon_choice_prefers_own_art_then_base_unique_art() {
+        let icons = fixture();
+        assert_eq!(icon_for(&icons, Some("Test Unique"), "Test Relic"), Some(2));
+        assert_eq!(icon_for(&icons, Some("Some Relic"), "Test Relic"), Some(1));
+        assert_eq!(
+            icon_for(&icons, None, "Test Relic"),
+            Some(0),
+            "not identified: base"
+        );
+        assert_eq!(icon_for(&icons, Some("Some Unique"), "Test Orb"), Some(0));
+        assert_eq!(icon_for(&icons, Some("Some Unique"), "Nope"), None);
     }
 }

@@ -252,8 +252,14 @@ fn base_stages(item: &Item, ctx: &Ctx) -> Vec<Stage> {
     if let Some(class) = item.filter_class.as_deref()
         && let Some(q) = quote_value(class)
     {
-        v.push(lines(class.to_string(), format!("Class == {q}")));
-        if let Some((label, members)) = group_of(ctx.classes, class)
+        v.push(lines(
+            ClassCatalog::display_name(class).to_string(),
+            format!("Class == {q}"),
+        ));
+        // Currency and gems stop at their class (see below), so they get no group stage.
+        let named_only = matches!(item.rarity, ItemRarity::Currency | ItemRarity::Gem);
+        if !named_only
+            && let Some((label, members)) = group_of(ctx.classes, class)
             && members.len() > 1
         {
             let quoted: Option<Vec<String>> = members.iter().map(|m| quote_value(m)).collect();
@@ -550,10 +556,11 @@ mod tests {
 
     #[test]
     fn base_class_only_and_gem_and_none() {
-        let it = item(Some("Relics"), None, ItemRarity::Unique);
+        // A class outside the catalog has no group stage.
+        let it = item(Some("Sanctified Relics"), None, ItemRarity::Unique);
         assert_eq!(
             texts(&ladder_of(EntryId::Base, &it).unwrap()),
-            ["Class == \"Relics\"", "off"]
+            ["Class == \"Sanctified Relics\"", "off"]
         );
         let mut gem = item(None, Some("Fireball"), ItemRarity::Gem);
         gem.filter_class = None;
@@ -575,11 +582,47 @@ mod tests {
 
     #[test]
     fn refused_base_drops_its_stage() {
-        let it = item(Some("Relics"), Some("Bad\"Name"), ItemRarity::Rare);
+        let it = item(
+            Some("Sanctified Relics"),
+            Some("Bad\"Name"),
+            ItemRarity::Rare,
+        );
         assert_eq!(
             texts(&ladder_of(EntryId::Base, &it).unwrap()),
-            ["Class == \"Relics\"", "off"]
+            ["Class == \"Sanctified Relics\"", "off"]
         );
+    }
+
+    #[test]
+    fn a_relic_cycles_through_the_other_group() {
+        let it = item(Some("Relics"), Some("Vase Relic"), ItemRarity::Unique);
+        let ladder = texts(&ladder_of(EntryId::Base, &it).unwrap());
+        assert_eq!(ladder[0], "BaseType == \"Vase Relic\"");
+        assert_eq!(ladder[1], "Class == \"Relics\"");
+        assert!(
+            ladder[2].starts_with("Class == \"Relics\" \"Quest Items\""),
+            "{ladder:?}"
+        );
+        assert_eq!(ladder[3], "off");
+        // Not gear: no Quality or Sockets lines of its own.
+        assert!(built(EntryId::Sockets, &it).is_none());
+    }
+
+    #[test]
+    fn map_fragments_show_as_fragments_but_write_the_class() {
+        let it = item(
+            Some("Map Fragments"),
+            Some("Simulacrum Splinter"),
+            ItemRarity::Normal,
+        );
+        let ladder = ladder_of(EntryId::Base, &it).unwrap();
+        match &ladder[1] {
+            Stage::Lines { label, lines } => {
+                assert_eq!(label, "Fragments");
+                assert_eq!(lines, &["Class == \"Map Fragments\""]);
+            }
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

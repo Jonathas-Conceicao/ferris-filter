@@ -2178,7 +2178,7 @@ fn class_picker(
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let toggled = widgets::circular_toggle(ui, &mut on).changed();
                     ui.label(
-                        RichText::new(c.as_str())
+                        RichText::new(ClassCatalog::display_name(c))
                             .font(regular(15.0))
                             .color(pal::VALUE),
                     );

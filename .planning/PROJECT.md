@@ -8,7 +8,26 @@ FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a
 
 `generate` turns the config into a correct, deterministic PoE2 loot filter — the same translation currently done by hand, done by the tool instead. If nothing else works, this must.
 
-## Current Milestone: v0.8.2 New Item Art and Uniques
+## Current Milestone: v0.8.3 New Unique Art and Missing Classes
+
+**Goal:** A fast patch: section arrows that move whole sections, unique art for relics and
+tablets, and the non-gear PoE2 classes in the overlay's class catalog.
+
+**Target features:**
+- Section header arrows swap the whole section with its neighbour (they moved the divider past
+  one rule).
+- Unique relics and unique tablets draw unique art: one image per relic size and per tablet kind,
+  stored as a base's optional `unique_icon` (they are not in `UniqueStashLayout`).
+- CURRENCY, GEMS, ENDGAME and OTHER class groups in `config.json`'s catalog (the class picker and
+  the item picker's class-group step).
+- Release Review at version 0.8.3.
+
+**Key context:** the section fix and the relic art are built (5d25b58, 8ae2e13). Fast patch: only
+the targeted local suites run; CI runs the full suite on the tag. Out: Transcendent Arm / Leg and
+Sanctified Relics (metadata only), axes, claws and flails (not in game yet). No README changes.
+
+<details>
+<summary>✅ v0.8.2 New Item Art and Uniques — SHIPPED 2026-12-11</summary>
 
 **Goal:** Ship the item art mined from the 1.0 client: the refreshed icon pack and each unique's
 own art in the item picker, as a fast patch.
@@ -24,6 +43,8 @@ own art in the item picker, as a fast patch.
 Fast patch: only the targeted local test suites run (icons, picker, `ff-art`); CI runs the full
 suite on the release tag. The `config.json` rules still naming Shields stay out of scope (999.30).
 No README changes.
+
+</details>
 
 <details>
 <summary>✅ v0.8.1 New 1.0 Item Classes — SHIPPED 2026-12-11</summary>
@@ -320,12 +341,13 @@ updates install run still waits for a release newer than the running one.
 - [x] **Item text parser and picker lines** — English item text parsed to class, rarity, base and properties; one entry table builds the lines and the pending `Picked: <base>` rule. *(Validated in Phase 52 — PARSE, CHIP, v0.8.0)*
 - [x] **Pick hotkey** — `Ctrl+Shift+F` sends one safe Ctrl+C to the game, refused when unsafe; its own keybind row, saved as `pick_hotkey`; a successful pick leaves the item text on the clipboard. *(Validated in Phase 53 — PICK, v0.8.0)*
 - [x] **Item icon pack** — `ff-art items` builds the pack, shipped beside `ff.exe` with the GGG notice, loaded lazily with a fallback tile. *(Validated in Phase 54 — ICON, v0.8.0)*
+- [x] **1.0 item art and unique icons** — the icon pack refreshed from the 1.0 client and each unique's own art in the item picker. *(Validated in Phase 61 — ART, v0.8.2)*
 - [x] **Picker window** — drawn like the game's item tooltip; Confirm = Apply + in-game reload, Cancel byte-exact; Ctrl+V paste; tray start with a start-up toast. *(Validated in Phase 55 — PWIN, v0.8.0)*
 
 ### Active
 
-- [ ] **1.0 item art and unique icons** — the icon pack refreshed from the 1.0 client and each
-  unique's own art in the item picker (v0.8.2; see REQUIREMENTS.md).
+- [ ] **Whole-section arrows, unique relic and tablet art, non-gear class groups** (v0.8.3; see
+  REQUIREMENTS.md).
 
 ### Deferred (next-milestone candidates)
 

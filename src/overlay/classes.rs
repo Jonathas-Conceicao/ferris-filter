@@ -20,6 +20,10 @@ impl ClassCatalog {
             ("ARMOUR", &c.armour_classes),
             ("JEWELLERY", &c.jewellery_classes),
             ("FLASKS & CHARMS", &c.flask_charm_classes),
+            ("CURRENCY", &c.currency_classes),
+            ("GEMS", &c.gem_classes),
+            ("ENDGAME", &c.endgame_classes),
+            ("OTHER", &c.other_classes),
         ]
         .into_iter()
         .filter(|(_, v)| !v.is_empty())
@@ -30,6 +34,15 @@ impl ClassCatalog {
 
     pub fn groups(&self) -> &[(&'static str, Vec<String>)] {
         &self.groups
+    }
+
+    /// The name a player sees for `class`: the stash tab's word where it differs from the
+    /// filter's class name. The filter keeps the class name; this is display only.
+    pub fn display_name(class: &str) -> &str {
+        match class {
+            "Map Fragments" => "Fragments",
+            other => other,
+        }
     }
 
     pub fn contains(&self, class: &str) -> bool {
@@ -59,12 +72,26 @@ mod tests {
         let labels: Vec<_> = cat.groups().iter().map(|g| g.0).collect();
         assert_eq!(
             labels,
-            ["WEAPONS", "ARMOUR", "JEWELLERY", "FLASKS & CHARMS"]
+            [
+                "WEAPONS",
+                "ARMOUR",
+                "JEWELLERY",
+                "FLASKS & CHARMS",
+                "CURRENCY",
+                "GEMS",
+                "ENDGAME",
+                "OTHER"
+            ]
         );
         assert_eq!(cat.groups()[0].1, cfg.weapon_classes);
         assert_eq!(cat.groups()[1].1, cfg.armour_classes);
         assert_eq!(cat.groups()[2].1, cfg.jewellery_classes);
         assert_eq!(cat.groups()[3].1, cfg.flask_charm_classes);
+        assert_eq!(cat.groups()[4].1, cfg.currency_classes);
+        assert_eq!(cat.groups()[5].1, cfg.gem_classes);
+        assert_eq!(cat.groups()[6].1, cfg.endgame_classes);
+        assert_eq!(cat.groups()[7].1, cfg.other_classes);
+        assert!(cat.contains("Relics") && cat.contains("Waystones") && cat.contains("Omen"));
     }
 
     #[test]
@@ -82,7 +109,7 @@ mod tests {
         cfg.jewellery_classes.clear();
         let cat = ClassCatalog::from_config(&cfg);
         assert!(cat.groups().iter().all(|g| g.0 != "JEWELLERY"));
-        assert_eq!(cat.groups().len(), 3);
+        assert_eq!(cat.groups().len(), 7);
     }
 
     #[test]
@@ -138,6 +165,12 @@ mod tests {
             ]
         );
         assert!(!cat.contains("Shields"));
+    }
+
+    #[test]
+    fn map_fragments_read_as_fragments() {
+        assert_eq!(ClassCatalog::display_name("Map Fragments"), "Fragments");
+        assert_eq!(ClassCatalog::display_name("Relics"), "Relics");
     }
 
     #[test]

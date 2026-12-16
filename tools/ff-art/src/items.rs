@@ -194,6 +194,7 @@ pub(crate) fn build_records(rows: &[InRow], class_names: &[String]) -> Result<Bu
             class,
             cells: [cells.0, cells.1],
             def: (bits != 0).then_some(bits),
+            unique_icon: None,
         });
     }
     let classes = class_order
@@ -474,6 +475,33 @@ pub(crate) fn premultiplied_resize(src: &RgbaImage, w: u32, h: u32) -> RgbaImage
 /// `w x h` canvas. Art whose aspect is within [`ASPECT_TOLERANCE`] of the box's (most game art is
 /// a few pixels off a whole number of cells, e.g. 212x316 for 2x3) is resized to fill it exactly,
 /// as before. Returns the icon and whether it had to be fitted (letterboxed).
+/// The art drawn for a unique of the base whose art is `dds` when it has no art of its own (these
+/// uniques are not in `UniqueStashLayout`): relics have one unique art per size
+/// (`RelicUnique<size>` beside `RelicBase<size>`), precursor tablets one per kind
+/// (`PrecursorTablet<Kind>Unique1`; the Overseer tablet's art is named `Boss`). `None` for other
+/// bases; a returned path with no file in the client keeps the base art.
+pub(crate) fn base_unique_art(dds: &str) -> Option<String> {
+    const RELIC: &str = "art/2ditems/relics/relicbase";
+    const TABLET: &str = "art/2ditems/currency/precursortablets/precursortablet";
+    let lower = dds.to_ascii_lowercase();
+    if lower.starts_with(RELIC) {
+        let cut = RELIC.len() - "relicbase".len();
+        return Some(format!("{}RelicUnique{}", &dds[..cut], &dds[RELIC.len()..]));
+    }
+    let kind = lower.strip_prefix(TABLET)?.strip_suffix(".dds")?;
+    if kind.is_empty() || kind.contains("unique") || !kind.bytes().all(|b| b.is_ascii_alphabetic())
+    {
+        return None;
+    }
+    let kind = &dds[TABLET.len()..dds.len() - ".dds".len()];
+    let kind = if kind.eq_ignore_ascii_case("boss") {
+        "Overseer"
+    } else {
+        kind
+    };
+    Some(format!("{}{kind}Unique1.dds", &dds[..TABLET.len()]))
+}
+
 /// Flask and charm art is three frames side by side (front glass, back, liquid), which the game
 /// stacks. Returns the stacked frame (back, then liquid, then front on top) for art under
 /// `Art/2DItems/Flasks/` whose frames are about twice as tall as wide; `None` for anything else.
@@ -848,6 +876,38 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
         }
     }
 
+    let unique_own = blobs.len() - built.icons.len();
+
+    // 3c. Base unique art (one per relic size and per tablet kind), drawn for a unique of that base.
+    let mut base_unique = 0usize;
+    for b in built.bases.iter_mut() {
+        let Some(dds) = base_unique_art(&built.icons[b.icon as usize].dds) else {
+            continue;
+        };
+        if let Some(&icon) = by_dds.get(&dds) {
+            b.unique_icon = Some(icon);
+            base_unique += 1;
+            continue;
+        }
+        match read_dds(fs, &dds) {
+            Ok(img) => {
+                let (w, h) = (
+                    u32::from(b.cells[0]) * PX_PER_CELL,
+                    u32::from(b.cells[1]) * PX_PER_CELL,
+                );
+                let (small, _) = fit_resize(&img.to_rgba8(), w, h);
+                let enc = webp::Encoder::from_rgba(small.as_raw(), w, h).encode(QUALITY);
+                let icon = blobs.len() as u32;
+                blobs.push((enc.to_vec(), w as u16, h as u16));
+                by_dds.insert(dds, icon);
+                b.unique_icon = Some(icon);
+                base_unique += 1;
+            }
+            // Some sizes have a table entry but no file; those uniques draw the base.
+            Err(e) => println!("note: {} has no unique art ({dds}: {e:#})", b.name),
+        }
+    }
+
     // 4. Checks against the previous index; nothing is written when they fail.
     let out_dir = opts
         .out
@@ -956,8 +1016,9 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
     println!(
         "unique items:     {} ({} icons of their own, {unique_failed} unreadable, src {src_px:.1} px/cell)",
         uniques.len(),
-        blobs.len() - built.icons.len()
+        unique_own
     );
+    println!("base unique art:  {base_unique} bases");
     println!(
         "fitted icons:     {} (art aspect differs from footprint)",
         fitted.len()
@@ -1214,6 +1275,32 @@ mod tests {
         assert_eq!(cells_from_art(106, 106, 105.5), (1, 1));
         assert_eq!(cells_from_art(10, 2000, 105.5), (1, 8));
         assert_eq!(cells_from_art(0, 0, 0.0), (1, 1));
+    }
+
+    #[test]
+    fn relic_and_tablet_bases_map_to_their_unique_art() {
+        assert_eq!(
+            base_unique_art("Art/2DItems/Relics/RelicBase1x4.dds").as_deref(),
+            Some("Art/2DItems/Relics/RelicUnique1x4.dds")
+        );
+        assert_eq!(base_unique_art("Art/2DItems/Relics/1PlayerRelic.dds"), None);
+        assert_eq!(
+            base_unique_art("Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBreach.dds")
+                .as_deref(),
+            Some("Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBreachUnique1.dds")
+        );
+        assert_eq!(
+            base_unique_art("Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBoss.dds")
+                .as_deref(),
+            Some("Art/2DItems/Currency/PrecursorTablets/PrecursorTabletOverseerUnique1.dds")
+        );
+        assert_eq!(
+            base_unique_art(
+                "Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBreachUnique1.dds"
+            ),
+            None
+        );
+        assert_eq!(base_unique_art("Art/2DItems/Rings/Ring1.dds"), None);
     }
 
     #[test]

@@ -12,6 +12,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-16
+
+**More classes and unique art** — the rest of the item classes and
+unique art for relics and tablets.
+
+### Added
+
+- The rule editor's class picker has four new groups: **Currency**,
+  **Gems**, **Endgame** and **Other**, with classes such as Omen,
+  Augment, Waystones, Tablet, Fragments, Relics and Quest Items.
+  The item picker also offers them as a class group.
+- Unique relics and unique tablets show unique art in the item
+  picker. The game has no art per unique for these, so every unique
+  of the same base shows the same art.
+
+### Changed
+
+- A section's up and down arrows now move the whole section, with
+  its rules, past the section above or below it.
+
 ## [0.8.2] - 2026-12-11
 
 **New item art** — icons from the Path of Exile 2 1.0 client.

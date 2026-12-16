@@ -22,6 +22,15 @@
   ],
   "flaskCharmClasses": ["Life Flasks", "Mana Flasks", "Charms"],
   "jewelleryClasses": ["Rings", "Amulets", "Belts", "Jewels"],
+  "currencyClasses": ["Stackable Currency", "Omen", "Augment", "Incubators", "Coin"],
+  "gemClasses": [
+    "Skill Gems", "Support Gems", "Uncut Skill Gems", "Uncut Support Gems", "Uncut Spirit Gems"
+  ],
+  "endgameClasses": [
+    "Waystones", "Tablet", "Map Fragments", "Pinnacle Keys", "Vault Keys",
+    "Expedition Logbooks", "Trial Coins", "Breachstones", "Memories"
+  ],
+  "otherClasses": ["Relics", "Quest Items", "Wombgifts"],
 
   "alwaysShow": {
     "currency": { "style": "tiered S-F (base lists are curated data, kept outside this model)" },

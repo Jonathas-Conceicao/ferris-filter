@@ -38,6 +38,8 @@ pub struct BaseInfo<'a> {
     pub cells: (u8, u8),
     /// Defence bits (`format::DEF_*`), 0 when none.
     pub defences: u8,
+    /// The art for a unique of this base that has no art of its own.
+    pub unique_icon: Option<u32>,
 }
 
 /// A decoded icon.
@@ -130,6 +132,7 @@ impl ItemIcons {
                 .map(|c| c.name.as_str()),
             cells: (b.cells[0], b.cells[1]),
             defences: b.def.unwrap_or(0),
+            unique_icon: b.unique_icon,
         })
     }
 
@@ -292,7 +295,7 @@ fn load(dirs: &[PathBuf], embedded: Option<&[u8]>) -> Result<Loaded, String> {
 
     let mut by_name = HashMap::with_capacity(index.bases.len());
     for (i, b) in index.bases.iter().enumerate() {
-        if b.icon >= header.count {
+        if b.icon >= header.count || b.unique_icon.is_some_and(|u| u >= header.count) {
             return Err(format!("base `{}` names a missing icon", b.name));
         }
         if b.class.is_some_and(|c| c as usize >= index.classes.len()) {
@@ -380,6 +383,7 @@ mod tests {
             class,
             cells,
             def,
+            unique_icon: None,
         }
     }
 
@@ -408,6 +412,10 @@ mod tests {
                 base("Test Plate", 2, Some(2), [2, 2], Some(1)),
                 base("Waystone (Tier 1)", 0, Some(3), [1, 1], None),
                 base("Uncut Skill Gem", 0, Some(4), [1, 1], None),
+                BaseRec {
+                    unique_icon: Some(1),
+                    ..base("Test Relic", 0, None, [1, 2], None)
+                },
             ],
             uniques: vec![UniqueRec {
                 name: "Test Unique".to_string(),
@@ -519,6 +527,23 @@ mod tests {
     }
 
     #[test]
+    fn base_unique_icon_loads_and_is_range_checked() {
+        let ic = fixture();
+        assert_eq!(ic.lookup("Test Relic").unwrap().unique_icon, Some(1));
+        assert_eq!(ic.lookup("Test Orb").unwrap().unique_icon, None);
+        let t = copy_fixture();
+        let s = std::fs::read_to_string(t.path().join(INDEX_FILE)).unwrap();
+        let mut idx: Index = serde_json::from_str(&s).unwrap();
+        idx.bases.last_mut().unwrap().unique_icon = Some(3);
+        std::fs::write(
+            t.path().join(INDEX_FILE),
+            serde_json::to_string(&idx).unwrap(),
+        )
+        .unwrap();
+        assert_dead(t.path());
+    }
+
+    #[test]
     fn aliases_resolve() {
         let ic = fixture();
         assert_eq!(ic.lookup("Waystone").unwrap().name, "Waystone (Tier 1)");
@@ -546,7 +571,8 @@ mod tests {
                 "Test Wand",
                 "Test Plate",
                 "Waystone (Tier 1)",
-                "Uncut Skill Gem"
+                "Uncut Skill Gem",
+                "Test Relic"
             ]
         );
         assert!(ic.contains_base("Test Orb"));

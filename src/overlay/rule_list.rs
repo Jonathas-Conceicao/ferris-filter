@@ -844,8 +844,8 @@ fn start_rename(list: &mut ListUi, sec: &SectionRow) {
 }
 
 /// Tooltips of the padlock that stands in for a section header arrow that cannot move.
-const LOCKED_UP_TIP: &str = "No rule above to move past";
-const LOCKED_DOWN_TIP: &str = "No rule below to move past";
+const LOCKED_UP_TIP: &str = "No section above to swap with";
+const LOCKED_DOWN_TIP: &str = "No section below to swap with";
 const LOCKED_SEARCH_TIP: &str = "Clear the search to reorder";
 
 /// The padlock in a section header arrow's 16pt slot, hover-only, with the economy header's
@@ -3437,11 +3437,13 @@ Show
 
     #[test]
     fn user_header_cluster_emits_remove_move_and_rename() {
-        let text = sectioned_text();
+        // Gear sits between two sections, so both of its arrows are live.
+        let text = format!("{}{}", sectioned_text(), banner("Empty"));
         let wf = WorkingFilter::from_text(&text);
-        let sec = wf.sections()[0].clone();
-        assert_eq!(sec.name, "Leveling");
-        let (actions, renamed, _) = sweep_header(&text, 70.0, true, &|_| false);
+        let sec = wf.sections()[1].clone();
+        assert_eq!(sec.name, "Gear");
+        // Rows: r1 0..52, Leveling 52..88, r2 ..140, Gear 140..176.
+        let (actions, renamed, _) = sweep_header(&text, 158.0, true, &|_| false);
         assert!(actions.contains(&RowAction::RemoveSection(sec.ordinal)));
         assert_eq!(
             actions.contains(&RowAction::MoveSection(sec.ordinal, Dir::Up)),
@@ -3454,7 +3456,7 @@ Show
         assert!(sec.can_move_up && sec.can_move_down);
         assert!(renamed, "the pencil opens the name box");
         // With the search active the arrows do nothing.
-        let (actions, _, _) = sweep_header(&text, 70.0, false, &|_| false);
+        let (actions, _, _) = sweep_header(&text, 158.0, false, &|_| false);
         assert!(
             !actions
                 .iter()
@@ -3463,7 +3465,7 @@ Show
         assert!(actions.contains(&RowAction::RemoveSection(sec.ordinal)));
     }
 
-    /// A divider with no rule left below it shows a padlock in place of its down arrow: a click
+    /// A section with no section below it shows a padlock in place of its down arrow: a click
     /// there moves nothing, while its live up arrow still moves it.
     #[test]
     fn a_locked_header_arrow_is_a_padlock_that_does_nothing() {

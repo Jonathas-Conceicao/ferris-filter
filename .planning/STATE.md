@@ -1,16 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v0.8.4
-milestone_name: 1.0.0c Renames
+milestone: v0.9.0
+milestone_name: Rule Inspect and Item List Disabling
 status: complete
-stopped_at: v0.8.4 shipped
-last_updated: "2026-12-16T12:00:00.000Z"
-last_activity: 2026-12-16 -- Milestone v0.8.4 started
+stopped_at: v0.9.0 shipped
+last_updated: "2026-12-17T12:00:00.000Z"
+last_activity: 2026-12-17 -- v0.9.0 shipped
 progress:
-  total_phases: 2
-  completed_phases: 2
-  total_plans: 1
-  completed_plans: 1
+  total_phases: 4
+  completed_phases: 4
+  total_plans: 3
+  completed_plans: 3
   percent: 100
 ---
 
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-16)
 
 **Core value:** `generate` turns the config into a correct, deterministic PoE2 loot filter.
-**Current focus:** v0.8.4 1.0.0c Renames — Phase 66 Release Review
+**Current focus:** v0.9.0 shipped; next /gsd-new-milestone
 
 ## Current Position
 
-Phase: 66 (Release Review) — COMPLETE
+Phase: 70 (Release Review) — COMPLETE
 Plan: 1 of 1
-Status: v0.8.4 shipped 2026-12-17; next: author UAT (v0.8.1 checks, unique and relic art, Fragments and Sanguar picks in game), then /gsd-new-milestone
-Last activity: 2026-12-16 -- Milestone v0.8.4 started (v0.8.3 shipped earlier the same day)
+Status: v0.9.0 shipped 2026-12-17 after the author tested and approved it
+Last activity: 2026-12-17 -- v0.9.0 shipped
 
 ## Performance Metrics
 

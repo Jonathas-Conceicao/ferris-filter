@@ -75,15 +75,19 @@ save): `styles.json`, `tiers.json`, `prices.json` and
 
 Hover an item in your inventory, stash or an item tooltip and press
 `Ctrl+Shift+F` (another key can be picked in the Config tab's Overlay
-section). FF opens a picker drawn like the game's item tooltip: click
-a line to change what the new rule matches (base, rarity, quality,
-sockets and so on; right-click steps back) and pick its style.
-**Confirm** adds a `Picked: <base>` rule at the top of the filter and
-runs **Apply**; **Cancel** drops it, and `Escape` hides the picker.
+section). FF opens a panel drawn like the game's item tooltip that
+first lists the rules of your filter catching the item and whether it
+ends up shown or hidden; click a rule to edit it on the Rules tab.
+**New rule** turns the panel into the picker: click a line to change
+what the new rule matches (base, rarity, quality, sockets and so on;
+right-click steps back) and pick its style. **Confirm** adds a
+`Picked: <base>` rule at the top of the filter and runs **Apply**;
+**Cancel** drops it and closes the panel.
 An item already on your clipboard (copied earlier, or from another
 tool) opens the same way with `Ctrl+V` in the FF window.
 
 <p align="center">
+  <img src="docs/screenshots/item-inspect.png" width="405" alt="The rules catching a picked item">
   <img src="docs/screenshots/item-picker.png" width="405" alt="The item picker">
 </p>
 

@@ -1516,14 +1516,22 @@ impl OverlayApp {
             Some("remove") => app.stage_remove_economy(),
             _ => {}
         }
-        // The picker opens through the product path (`open_pick_text`) and is drawn as a panel
-        // in the root window, which is all a screenshot captures.
+        // The pick opens through the product path (`open_pick_text`, the inspect view; New rule
+        // with `--pick-new-rule`) and is drawn as a panel in the root window, which is all a
+        // screenshot captures.
         app.picker_host.panel = true;
         if let Some(path) = &shot.pick_item {
             match std::fs::read_to_string(path) {
                 Ok(text) => {
                     app.open_pick_text(text);
-                    if app.pick_open() {
+                    if shot.pick_new_rule && app.pick_open() {
+                        app.pick_new_rule();
+                    }
+                    if !app.pick_open() {
+                        if let Some((text, _)) = &app.apply_message {
+                            eprintln!("ff: --pick-item: {text}");
+                        }
+                    } else if app.pick.flow.is_some() {
                         for (target, n) in &shot.pick_stage {
                             use super::screenshot::PickTarget;
                             use crate::picker::state::Step;
@@ -1548,8 +1556,6 @@ impl OverlayApp {
                         {
                             flow.confirm_error = Some((err.clone(), w::StatusKind::Warning));
                         }
-                    } else if let Some((text, _)) = &app.apply_message {
-                        eprintln!("ff: --pick-item: {text}");
                     }
                 }
                 Err(e) => eprintln!("ff: --pick-item: could not read {}: {e}", path.display()),

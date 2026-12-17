@@ -1,9 +1,11 @@
 //! Glue for the pick hotkey: gate a press, start the worker that copies the hovered item, and
 //! turn every outcome into one status line.
 //!
-//! A successful pick parses the copied text into an [`Item`] and opens the picker flow
-//! ([`PickFlow`]): the pending `Picked: <base>` rule is written into the working filter and
-//! rewritten on every chip change, Cancel removes it again, Confirm is the normal Apply. The
+//! A successful pick parses the copied text into an [`Item`] and opens the inspect view
+//! ([`InspectFlow`]): the rules that catch the item, re-evaluated whenever the document changes,
+//! with Close and New rule. New rule opens the picker flow ([`PickFlow`]): the pending
+//! `Picked: <base>` rule is written into the working filter and rewritten on every chip change,
+//! Cancel removes it again and ends the pick, Confirm is the normal Apply. The
 //! copied text is dropped right after parsing (not stored, not logged). In-game outcomes reveal a
 //! hidden overlay; the `Path of Exile 2 isn't in front` notice does not. Kept out of `app.rs`,
 //! like `throttle_glue.rs`. No drawing here: the picker window calls these methods.
@@ -13,11 +15,13 @@ use crate::item_icons::pick_dictionary;
 use crate::overlay::chat::{self, PickFailure};
 use crate::overlay::chord::Chord;
 use crate::overlay::hotkey::Slot;
+use crate::overlay::inspect_view::{InspectContent, inspect_rows};
 use crate::overlay::rules::EconomyPlan;
 use crate::overlay::shell::ShellTab;
 use crate::overlay::visibility::Visibility;
 use crate::overlay::{apply, shell, win};
 use crate::picker::entries::{Ctx, EntryId};
+use crate::picker::matcher::{Subject, match_item_with};
 use crate::picker::parse::parse_item;
 use crate::picker::session::{CancelOutcome, PickSession, SyncOutcome};
 use crate::picker::state::{PickerState, Step};
@@ -43,8 +47,19 @@ pub(super) struct PickState {
     /// Text, kind and whether it reveals a hidden overlay. Written at press time, shown by
     /// `poll_pick` (a press handled before the frame's conceal must not be cleared by it).
     notice: Option<(String, w::StatusKind, bool)>,
-    /// The open picker, if any.
+    /// The open new-rule view, if any.
     pub(super) flow: Option<PickFlow>,
+    /// The open inspect view, if any (never together with `flow`).
+    pub(super) inspect: Option<InspectFlow>,
+}
+
+/// An open inspect view: the item and the last match, kept until the document changes.
+pub(super) struct InspectFlow {
+    pub item: Item,
+    /// The base's inventory footprint from the icon index, for `Width` / `Height`.
+    pub footprint: Option<(u8, u8)>,
+    /// The content for a document (epoch, generation, economy revision).
+    cache: Option<((u64, u64, u64), InspectContent)>,
 }
 
 /// Where the overlay was before the first pick, put back by Cancel.
@@ -366,19 +381,18 @@ impl super::OverlayApp {
         }
     }
 
-    /// Open the picker on `item`, or replace the pending rule when one is already open.
+    /// Open the inspect view on `item`. A pending rule from an earlier pick is removed first
+    /// (its other edits kept), so every pick starts at the inspect view.
     pub(super) fn open_pick(&mut self, item: Item) {
-        let Ok(classes) = &self.classes else {
+        if self.classes.is_err() {
             return self.pick_warn("Class list unavailable".to_string());
-        };
+        }
         if self.working.is_none() {
             self.apply_message = Some((NO_FILTER.to_string(), w::StatusKind::Info));
             return;
         }
-        let state = PickerState::new(&item, &Ctx { classes });
-        let spec = state.rule_spec();
         // A pick whose rule is already gone (Revert, Reload, a filter switch earlier this frame,
-        // before `pick_frame_check` saw it) is no pick: the new item opens a fresh one.
+        // before `pick_frame_check` saw it) has nothing to remove.
         let dead = self
             .pick
             .flow
@@ -387,62 +401,132 @@ impl super::OverlayApp {
         if dead {
             self.end_pick();
         }
-        let id;
-        if self.pick.flow.is_some() {
-            let (Some(flow), Some(working)) = (self.pick.flow.as_mut(), self.working.as_mut())
-            else {
-                return;
-            };
-            match flow.session.sync(working, &spec) {
-                Ok(_) => {
-                    flow.item = item;
-                    flow.state = state;
-                    flow.sync_error = None;
-                    flow.confirm_error = None;
-                    id = flow.session.id();
-                }
-                Err(e) => return self.pick_warn(e),
-            }
-        } else {
-            let restore = Restore {
-                tab: self.tab,
-                expanded: self.list.expanded,
-                scroll_y: self.list.last_scroll_y,
-            };
-            let Some(working) = self.working.as_mut() else {
-                return;
-            };
-            match PickSession::start(working, &spec) {
-                Ok(session) => {
-                    id = session.id();
-                    self.pick.flow = Some(PickFlow {
-                        item,
-                        state,
-                        session,
-                        restore,
-                        sync_error: None,
-                        confirm_error: None,
-                    });
-                }
-                Err(e) => return self.pick_warn(e),
-            }
-            self.clear_events_on_edit();
+        if self.pick.flow.is_some()
+            && let Err(r) = self.drop_pending_rule(false)
+        {
+            return self.pick_warn(r);
         }
-        // Every pick, a replacing one too, shows the picked rule: RULES, no search, at the top.
-        // A replacing pick keeps the first pick's restore point.
-        self.tab = ShellTab::Rules;
-        self.query.clear();
-        self.list.scroll_top = true;
-        self.list.expanded = Some(id);
-        self.list.locked = Some(id);
+        let footprint = item
+            .display_base()
+            .and_then(|b| self.icons.lookup(b))
+            .map(|i| i.cells);
+        self.pick.inspect = Some(InspectFlow {
+            item,
+            footprint,
+            cache: None,
+        });
         if self.visibility == Visibility::Hidden {
             self.toggle_requested = true;
         }
     }
 
-    /// Whether a pick is open.
+    /// New rule: leave the inspect view for the picker flow, writing the pending rule as the
+    /// first block. A refused rule keeps the inspect view and says why.
+    pub(super) fn pick_new_rule(&mut self) {
+        let Ok(classes) = &self.classes else {
+            return self.pick_warn("Class list unavailable".to_string());
+        };
+        let Some(inspect) = self.pick.inspect.as_ref() else {
+            return;
+        };
+        let state = PickerState::new(&inspect.item, &Ctx { classes });
+        let spec = state.rule_spec();
+        let restore = Restore {
+            tab: self.tab,
+            expanded: self.list.expanded,
+            scroll_y: self.list.last_scroll_y,
+        };
+        let Some(working) = self.working.as_mut() else {
+            return;
+        };
+        let session = match PickSession::start(working, &spec) {
+            Ok(s) => s,
+            Err(e) => return self.pick_warn(e),
+        };
+        let id = session.id();
+        let Some(inspect) = self.pick.inspect.take() else {
+            return;
+        };
+        self.pick.flow = Some(PickFlow {
+            item: inspect.item,
+            state,
+            session,
+            restore,
+            sync_error: None,
+            confirm_error: None,
+        });
+        self.clear_events_on_edit();
+        // The picked rule shows on RULES, no search, at the top.
+        self.tab = ShellTab::Rules;
+        self.query.clear();
+        self.list.scroll_top = true;
+        self.list.expanded = Some(id);
+        self.list.locked = Some(id);
+    }
+
+    /// Close (or Escape) in the inspect view: end the pick, nothing changed.
+    pub(super) fn pick_close(&mut self) {
+        self.pick.inspect = None;
+    }
+
+    /// A row of the inspect view: show that rule on RULES (search cleared, its section opened,
+    /// scrolled to and expanded). The inspect view stays open.
+    pub(super) fn pick_open_rule(&mut self, id: BlockId, economy: bool) {
+        let Some(working) = &self.working else {
+            return;
+        };
+        if economy {
+            if !working.economy_rows().iter().any(|r| r.id == id) {
+                return;
+            }
+            let name = crate::overlay::rules::ECONOMY_DISPLAY_NAME;
+            self.set_section_collapsed(name, true, false);
+        } else {
+            if working.row(id).is_none() {
+                return;
+            }
+            self.reveal_rule(id);
+        }
+        self.tab = ShellTab::Rules;
+        self.query.clear();
+        self.list.expanded = Some(id);
+        self.list.confirm_delete = None;
+        self.list.pending_scroll = Some(id);
+    }
+
+    /// What the inspect view lists now: matched against the edited document's user rules and the
+    /// economy rules RULES shows (none while a remove is staged, the re-priced preview while one
+    /// shows), recomputed only when either changed (an edit, Apply, Reload, a filter switch, a
+    /// style change, a staged economy add/remove, a new preview).
+    pub(super) fn inspect_content(&mut self) -> Option<InspectContent> {
+        let inspect = self.pick.inspect.as_mut()?;
+        let Some(working) = self.working.as_ref() else {
+            inspect.cache = None;
+            return Some(InspectContent::NoFilter);
+        };
+        let key = (
+            working.epoch(),
+            working.generation(),
+            working.economy_revision(),
+        );
+        if let Some((k, c)) = &inspect.cache
+            && *k == key
+        {
+            return Some(c.clone());
+        }
+        let m = match_item_with(
+            working.document(),
+            working.economy_blocks(),
+            Subject::new(&inspect.item, inspect.footprint),
+        );
+        let c = inspect_rows(working, &m);
+        inspect.cache = Some((key, c.clone()));
+        Some(c)
+    }
+
+    /// Whether a pick is open (the inspect view or the new-rule view).
     pub(super) fn pick_open(&self) -> bool {
-        self.pick.flow.is_some()
+        self.pick.flow.is_some() || self.pick.inspect.is_some()
     }
 
     /// Apply one chip / rarity / style / name change and rewrite the pending rule.
@@ -495,18 +579,37 @@ impl super::OverlayApp {
         }
     }
 
-    /// Cancel: remove only the picked rule and put the tab, expansion and scroll back.
+    /// Cancel: remove only the picked rule, put the tab, expansion and scroll back and end the
+    /// pick (it does not go back to the inspect view).
     pub(super) fn pick_cancel(&mut self) {
+        if let Err(r) = self.drop_pending_rule(true)
+            && let Some(flow) = self.pick.flow.as_mut()
+        {
+            flow.confirm_error = Some((r, w::StatusKind::Warning));
+        }
+    }
+
+    /// Remove the pending rule and end the new-rule view; with `restore`, also put the view back
+    /// as it was at New rule. A refused delete keeps everything and says why.
+    fn drop_pending_rule(&mut self, restore: bool) -> Result<(), String> {
         let (Some(flow), Some(working)) = (self.pick.flow.as_mut(), self.working.as_mut()) else {
             self.end_pick();
-            return;
+            return Ok(());
         };
         match flow.session.cancel(working) {
             CancelOutcome::Deleted => {
                 let r = flow.restore;
-                self.tab = r.tab;
-                self.list.expanded = r.expanded.filter(|id| working.row(*id).is_some());
-                self.list.scroll_to = Some(r.scroll_y);
+                if restore {
+                    self.tab = r.tab;
+                    self.list.expanded = r.expanded.filter(|id| working.row(*id).is_some());
+                    self.list.scroll_to = Some(r.scroll_y);
+                } else if self
+                    .list
+                    .expanded
+                    .is_some_and(|id| working.row(id).is_none())
+                {
+                    self.list.expanded = None;
+                }
                 let still_dirty = working.is_dirty();
                 self.end_pick();
                 let config_dirty = self.config.as_ref().is_ok_and(|c| c.is_dirty());
@@ -514,11 +617,13 @@ impl super::OverlayApp {
                     self.applied_this_session,
                     config_dirty || still_dirty || self.source_pending(),
                 );
+                Ok(())
             }
-            CancelOutcome::Ended => self.end_pick(),
-            CancelOutcome::Refused(r) => {
-                flow.confirm_error = Some((r, w::StatusKind::Warning));
+            CancelOutcome::Ended => {
+                self.end_pick();
+                Ok(())
             }
+            CancelOutcome::Refused(r) => Err(r),
         }
     }
 
@@ -553,7 +658,9 @@ impl super::OverlayApp {
         }
     }
 
-    /// A successful Apply re-reads the document, which ends the pick without a message.
+    /// A successful Apply re-reads the document, which ends a new-rule pick without a message
+    /// (a Confirm closes the pick: New rule already ended its inspect view). An inspect view
+    /// open during an Apply from the bottom bar stays and re-evaluates.
     pub(super) fn note_pick_applied(&mut self) {
         self.end_pick();
     }
@@ -801,6 +908,7 @@ pub(super) mod tests {
     // ---- the pick flow ----
 
     use super::super::OverlayApp;
+    use crate::overlay::inspect_view::InspectContent;
     use crate::overlay::rules::RowAction;
 
     const FILTER: &str = "Show\n\tClass \"Rings\"\n\tSetFontSize 30\n\nHide\n\tClass \"Belts\"\n";
@@ -834,6 +942,14 @@ pub(super) mod tests {
 
     pub(in crate::overlay::app) fn text(app: &OverlayApp) -> String {
         app.working.as_ref().unwrap().text()
+    }
+
+    /// Pick `name` and press New rule: the new-rule view with its pending rule.
+    pub(in crate::overlay::app) fn open_new(app: &mut OverlayApp, name: &str) {
+        app.open_pick_text(item_text(name));
+        assert!(app.pick.inspect.is_some(), "a pick opens the inspect view");
+        app.pick_new_rule();
+        assert!(app.pick.flow.is_some() && app.pick.inspect.is_none());
     }
 
     fn first_chip(app: &OverlayApp) -> EntryId {
@@ -897,14 +1013,37 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn open_creates_the_pending_rule_as_the_first_row() {
+    fn a_pick_opens_the_inspect_view_without_edits() {
         let (mut app, _ctx, _h, _g) = pick_app(FILTER);
         let before = text(&app);
         app.tab = ShellTab::Config;
         app.query = "rin".into();
         app.visibility = Visibility::Hidden;
-        app.apply_message = Some(("old".into(), Info));
         app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        assert!(app.pick_open());
+        assert!(app.pick.flow.is_none());
+        assert_eq!(text(&app), before);
+        assert!(!app.working.as_ref().unwrap().is_dirty());
+        assert!(!app.quit_dirty());
+        // The view stays where it was; the overlay is revealed.
+        assert_eq!(app.tab, ShellTab::Config);
+        assert_eq!(app.query, "rin");
+        assert_eq!(app.list.locked, None);
+        assert!(app.toggle_requested);
+        // Close ends the pick, nothing changed.
+        app.pick_close();
+        assert!(!app.pick_open());
+        assert_eq!(text(&app), before);
+    }
+
+    #[test]
+    fn new_rule_creates_the_pending_rule_as_the_first_row() {
+        let (mut app, _ctx, _h, _g) = pick_app(FILTER);
+        let before = text(&app);
+        app.tab = ShellTab::Config;
+        app.query = "rin".into();
+        app.apply_message = Some(("old".into(), Info));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         assert!(app.pick_open());
         let wf = app.working.as_ref().unwrap();
         assert_eq!(
@@ -916,7 +1055,6 @@ pub(super) mod tests {
         assert!(app.list.scroll_top);
         let id = app.pick.flow.as_ref().unwrap().session.id();
         assert_eq!((app.list.expanded, app.list.locked), (Some(id), Some(id)));
-        assert!(app.toggle_requested);
         assert!(
             app.apply_message
                 .as_ref()
@@ -924,8 +1062,218 @@ pub(super) mod tests {
         );
         assert!(text(&app).ends_with(&before), "{}", text(&app));
         assert_ne!(text(&app), before);
+        // Cancel ends the pick as a whole: no way back to the inspect view.
         app.pick_cancel();
         assert_eq!(text(&app), before);
+        assert!(!app.pick_open());
+        assert!(app.pick.inspect.is_none());
+        assert_eq!(app.tab, ShellTab::Config);
+    }
+
+    fn chain_ids(app: &mut OverlayApp) -> Vec<usize> {
+        match app.inspect_content().unwrap() {
+            InspectContent::Chain { rows, .. } => rows.iter().map(|r| r.index).collect(),
+            InspectContent::NoFilter => panic!("no filter"),
+        }
+    }
+
+    const INSPECT_FILTER: &str = "# ff:name All\nShow\n\tContinue\n\n\
+        Show\n\tClass \"Belts\"\n\n\
+        ################################################################################\n\
+        # ff:section Armour\n\
+        ################################################################################\n\
+        Hide\n\tClass \"Body Armours\"\n\n\
+        Show\n";
+
+    #[test]
+    fn inspect_lists_the_chain_and_follows_edits() {
+        let (mut app, _ctx, _h, _g) = pick_app(INSPECT_FILTER);
+        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        assert_eq!(chain_ids(&mut app), vec![1, 3]);
+        // An edit re-evaluates: disabling rule 3 lets the item fall to rule 4.
+        let id3 = app.working.as_ref().unwrap().rows()[2].id;
+        app.run_row_actions(vec![RowAction::SetEnabled(id3, false)]);
+        assert_eq!(chain_ids(&mut app), vec![1, 4]);
+        // Reload re-reads the file: back to the saved rules, the pick still open.
+        app.reload();
+        app.pick_frame_check();
+        assert!(app.pick.inspect.is_some());
+        assert_eq!(chain_ids(&mut app), vec![1, 3]);
+        // No document: the view says so.
+        app.working = None;
+        assert_eq!(app.inspect_content(), Some(InspectContent::NoFilter));
+    }
+
+    #[test]
+    fn apply_keeps_the_inspect_view() {
+        let (mut app, ctx, _h, _g) = pick_app(INSPECT_FILTER);
+        app.set_reload_after_apply(false);
+        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        let id3 = app.working.as_ref().unwrap().rows()[2].id;
+        app.run_row_actions(vec![RowAction::SetEnabled(id3, false)]);
+        assert!(app.run_apply(&ctx, false));
+        assert!(app.pick.inspect.is_some());
+        assert_eq!(chain_ids(&mut app), vec![1, 4]);
+    }
+
+    #[test]
+    fn a_row_opens_its_rule_and_the_view_stays() {
+        let (mut app, _ctx, _h, _g) = pick_app(INSPECT_FILTER);
+        let before = text(&app);
+        let id3 = app.working.as_ref().unwrap().rows()[2].id;
+        app.set_section_collapsed("Armour", false, true);
+        app.tab = ShellTab::Economy;
+        app.query = "zzz".into();
+        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        app.pick_open_rule(id3, false);
+        assert_eq!(app.tab, ShellTab::Rules);
+        assert!(app.query.is_empty());
+        assert_eq!(app.list.expanded, Some(id3));
+        assert_eq!(app.list.pending_scroll, Some(id3));
+        assert_eq!(app.list.locked, None, "a user rule opens editable");
+        assert!(!app.settings.section_collapsed(
+            app.settings.filter_name(),
+            &crate::settings::section_key("Armour", false),
+            false
+        ));
+        assert!(app.pick.inspect.is_some());
+        assert_eq!(text(&app), before);
+    }
+
+    #[test]
+    fn an_economy_row_opens_read_only() {
+        let econ = format!(
+            "Show\n\tClass \"Belts\"\n\n{r}\n{b}\n{r}\n# ff:name S tier Currency\nShow\n\tBaseType == \"Divine Orb\"\n",
+            r = crate::filter::section::RULE_LINE,
+            b = crate::filter::section::BEGIN_LINE,
+        );
+        let (mut app, _ctx, _h, _g) = pick_app(&econ);
+        app.open_pick_text(item_text("currency-divine-orb.txt"));
+        let InspectContent::Chain { rows, .. } = app.inspect_content().unwrap() else {
+            panic!()
+        };
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].economy);
+        app.pick_open_rule(rows[0].id, true);
+        assert_eq!(app.list.expanded, Some(rows[0].id));
+        let name = crate::overlay::rules::ECONOMY_DISPLAY_NAME;
+        assert!(!app.settings.section_collapsed(
+            app.settings.filter_name(),
+            &crate::settings::section_key(name, true),
+            true
+        ));
+        assert!(app.pick.inspect.is_some());
+    }
+
+    /// A FerrisFilter folder holding the frozen seed prices, so the economy is live-priced
+    /// (Divine Orb at 220 chaos: S tier with the default cutoffs).
+    fn priced_root(app: &mut OverlayApp) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::copy(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/seed-prices.json"),
+            dir.path().join("prices.json"),
+        )
+        .unwrap();
+        app.root = Ok(dir.path().to_path_buf());
+        dir
+    }
+
+    fn priced_economy(root: &std::path::Path) -> String {
+        let body =
+            super::super::staged_economy_body(root, None, crate::compile::PriceSourcePolicy::Auto)
+                .unwrap();
+        crate::filter::section::add("Show\n\tClass \"Belts\"\n", &body).unwrap()
+    }
+
+    /// The inspect view's economy rows, each with its label, checked against the RULES rows.
+    fn economy_labels(app: &mut OverlayApp) -> Vec<String> {
+        let InspectContent::Chain { rows, .. } = app.inspect_content().unwrap() else {
+            panic!("no filter")
+        };
+        let w = app.working.as_ref().unwrap();
+        rows.iter()
+            .filter(|r| r.economy)
+            .map(|r| {
+                let row = w.economy_rows().iter().find(|e| e.id == r.id).unwrap();
+                assert_eq!(row.name.as_deref(), Some(r.label.as_str()));
+                r.label.clone()
+            })
+            .collect()
+    }
+
+    fn starts(labels: &[String], prefix: &str) -> bool {
+        matches!(labels, [l] if l.starts_with(prefix))
+    }
+
+    #[test]
+    fn inspect_follows_a_pending_tier_edit() {
+        let (mut app, _ctx, _h, _g) = pick_app("Show\n");
+        let root = priced_root(&mut app);
+        let text = priced_economy(root.path());
+        app.working = Some(crate::overlay::rules::WorkingFilter::from_text(&text));
+        app.open_pick_text(item_text("currency-divine-orb.txt"));
+        let labels = economy_labels(&mut app);
+        assert!(starts(&labels, "S tier Currency"), "{labels:?}");
+        // A huge S cutoff moves the orb to A in the re-priced preview RULES shows.
+        app.config.as_mut().unwrap().set_tier_text("S", "100000000");
+        app.refresh_staged_economy();
+        assert!(app.working.as_ref().unwrap().has_economy_preview());
+        let labels = economy_labels(&mut app);
+        assert!(starts(&labels, "A tier Currency"), "{labels:?}");
+        // Dropping the edit shows the file's blocks again.
+        app.config.as_mut().unwrap().set_tier_text("S", "30");
+        app.refresh_staged_economy();
+        let labels = economy_labels(&mut app);
+        assert!(starts(&labels, "S tier Currency"), "{labels:?}");
+    }
+
+    #[test]
+    fn inspect_follows_a_staged_economy_add() {
+        let (mut app, _ctx, _h, _g) = pick_app("Show\n\tClass \"Belts\"\n");
+        let _root = priced_root(&mut app);
+        app.open_pick_text(item_text("currency-divine-orb.txt"));
+        assert!(economy_labels(&mut app).is_empty());
+        app.stage_add_economy();
+        let labels = economy_labels(&mut app);
+        assert!(starts(&labels, "S tier Currency"), "{labels:?}");
+        // The row opens the preview row it shows.
+        let InspectContent::Chain { rows, result } = app.inspect_content().unwrap() else {
+            panic!()
+        };
+        assert!(crate::overlay::rules::is_preview_id(rows[0].id));
+        assert_eq!(result, Some(rows[0].keyword));
+        app.pick_open_rule(rows[0].id, true);
+        assert_eq!(app.list.expanded, Some(rows[0].id));
+        // Unstaging drops it again.
+        app.stage_remove_economy();
+        assert!(economy_labels(&mut app).is_empty());
+    }
+
+    #[test]
+    fn inspect_leaves_out_a_staged_economy_remove() {
+        let (mut app, _ctx, _h, _g) = pick_app("Show\n");
+        let root = priced_root(&mut app);
+        let text = priced_economy(root.path()).replace(
+            "Show\n\tClass \"Belts\"\n",
+            "Hide\n\tClass \"Stackable Currency\"\n\tContinue\n",
+        );
+        app.working = Some(crate::overlay::rules::WorkingFilter::from_text(&text));
+        app.open_pick_text(item_text("currency-divine-orb.txt"));
+        let InspectContent::Chain { rows, result } = app.inspect_content().unwrap() else {
+            panic!()
+        };
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(result, Some(rows[1].keyword));
+        assert_eq!(result, Some(crate::filter::BlockKeyword::Show));
+        app.stage_remove_economy();
+        let InspectContent::Chain { rows, result } = app.inspect_content().unwrap() else {
+            panic!()
+        };
+        // Only the user rule takes part: its Hide is what Apply leaves.
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert!(!rows[0].economy);
+        assert_eq!(result, Some(crate::filter::BlockKeyword::Hide));
     }
 
     #[test]
@@ -966,7 +1314,7 @@ pub(super) mod tests {
     #[test]
     fn chip_edits_rewrite_the_rule_and_follow_the_id() {
         let (mut app, _ctx, _h, _g) = pick_app(FILTER);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         let t0 = text(&app);
         let chip = first_chip(&app);
         app.pick_edit(PickEdit::Advance(chip));
@@ -989,7 +1337,7 @@ pub(super) mod tests {
     #[test]
     fn no_conditions_keeps_the_last_good_rule() {
         let (mut app, _ctx, _h, _g) = pick_app(FILTER);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         all_off(&mut app);
         let flow = app.pick.flow.as_ref().unwrap();
         assert_eq!(flow.sync_error.as_deref(), Some(NO_CONDITIONS_REASON));
@@ -1004,23 +1352,24 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_second_pick_replaces_the_pending_rule() {
+    fn a_second_pick_removes_the_pending_rule_and_inspects() {
         let (mut app, _ctx, _h, _g) = pick_app(FILTER);
+        let before = text(&app);
         app.tab = ShellTab::Economy;
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
-        // Wander off during the pick: the next pick brings the rule back into view.
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         app.tab = ShellTab::Config;
-        app.query = "zzz".into();
-        app.list.scroll_top = false;
         app.open_pick_text(item_text("currency-divine-orb.txt"));
-        assert_eq!(app.tab, ShellTab::Rules);
-        assert!(app.query.is_empty());
-        assert!(app.list.scroll_top);
+        assert!(app.pick.flow.is_none());
+        assert_eq!(text(&app), before, "the pending rule is gone, byte-exact");
+        assert!(!app.quit_dirty());
+        assert_eq!(app.list.locked, None);
+        assert_eq!(app.tab, ShellTab::Config, "the view is not moved");
+        app.pick_new_rule();
         let t = text(&app);
         assert_eq!(t.matches("Picked:").count(), 1, "{t}");
         assert!(t.contains("Picked: Divine Orb"));
         let flow = app.pick.flow.as_ref().unwrap();
-        assert_eq!(flow.restore.tab, ShellTab::Economy);
+        assert_eq!(flow.restore.tab, ShellTab::Config);
         assert_eq!(flow.item.name, "Divine Orb");
         assert!(app.quit_dirty());
         assert!(app.working.as_ref().unwrap().rules_edited());
@@ -1033,7 +1382,7 @@ pub(super) mod tests {
         app.tab = ShellTab::Config;
         app.list.last_scroll_y = 42.0;
         app.apply_message = Some(("keep".into(), Info));
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         let chip = first_chip(&app);
         app.pick_edit(PickEdit::Advance(chip));
         app.pick_edit(PickEdit::Name("Other".into()));
@@ -1057,11 +1406,11 @@ pub(super) mod tests {
         app.run_row_actions(vec![RowAction::SetName(id0, "Before".into())]);
         let before = text(&app);
         assert!(before.contains("Before"));
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         app.pick_cancel();
         assert_eq!(text(&app), before);
 
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         let other = app.working.as_ref().unwrap().rows()[1].id;
         app.run_row_actions(vec![RowAction::SetEnabled(other, false)]);
         let during = text(&app);
@@ -1090,6 +1439,7 @@ pub(super) mod tests {
             if !app.pick_open() {
                 continue;
             }
+            app.pick_new_rule();
             opened += 1;
             let chip = first_chip(&app);
             app.pick_edit(PickEdit::Advance(chip));
@@ -1104,7 +1454,7 @@ pub(super) mod tests {
     fn a_dead_session_ends_the_pick_without_a_second_delete() {
         // Revert.
         let (mut app, _ctx, _h, _g) = pick_app(FILTER);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         app.revert();
         app.pick_frame_check();
         assert!(!app.pick_open());
@@ -1114,7 +1464,7 @@ pub(super) mod tests {
 
         // Reload.
         let (mut app, _ctx, _h, _g) = pick_app(FILTER);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         app.reset_filter_state();
         app.pick_frame_check();
         assert!(!app.pick_open());
@@ -1122,14 +1472,14 @@ pub(super) mod tests {
 
         // No document.
         let (mut app, _ctx, _h, _g) = pick_app(FILTER);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         app.working = None;
         app.pick_frame_check();
         assert!(!app.pick_open());
 
         // The row deleted directly.
         let (mut app, _ctx, _h, _g) = pick_app(FILTER);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         let n = app.working.as_ref().unwrap().rows().len();
         let id = app.pick.flow.as_ref().unwrap().session.id();
         let out = app
@@ -1150,14 +1500,14 @@ pub(super) mod tests {
     fn a_pick_after_a_revert_or_reload_opens_normally() {
         for reload in [false, true] {
             let (mut app, _ctx, _h, _g) = pick_app(FILTER);
-            app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+            open_new(&mut app, "rare-body-armour-sockets.txt");
             if reload {
                 app.reload();
             } else {
                 app.revert();
             }
             app.apply_message = None;
-            app.open_pick_text(item_text("currency-divine-orb.txt"));
+            open_new(&mut app, "currency-divine-orb.txt");
             assert!(app.pick_open(), "reload={reload}");
             assert_eq!(app.apply_message, None, "reload={reload}");
             let t = text(&app);
@@ -1182,13 +1532,13 @@ pub(super) mod tests {
         assert!(app.on_paste(&ctx, &format!("\n  {text}")));
         assert!(app.pick_open());
         assert_eq!(
-            app.pick.flow.as_ref().unwrap().item.display_base(),
+            app.pick.inspect.as_ref().unwrap().item.display_base(),
             Some("Soldier Cuirass")
         );
         // A second paste replaces the pick.
         assert!(app.on_paste(&ctx, &item_text("currency-divine-orb.txt")));
         assert_eq!(
-            app.pick.flow.as_ref().unwrap().item.display_base(),
+            app.pick.inspect.as_ref().unwrap().item.display_base(),
             Some("Divine Orb")
         );
     }
@@ -1197,7 +1547,7 @@ pub(super) mod tests {
     fn confirm_applies_and_ends_the_pick_silently() {
         let (mut app, ctx, _h, game) = pick_app(FILTER);
         app.set_reload_after_apply(false);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         app.pick_confirm(&ctx, false);
         assert!(app.pick_open(), "disabled Confirm does nothing");
         app.pick_confirm(&ctx, true);
@@ -1209,7 +1559,7 @@ pub(super) mod tests {
         assert!(on_disk.contains("Picked: Soldier Cuirass"), "{on_disk}");
 
         // The bottom-bar Apply ends a pick the same way.
-        app.open_pick_text(item_text("currency-divine-orb.txt"));
+        open_new(&mut app, "currency-divine-orb.txt");
         assert!(app.pick_open());
         assert!(app.run_apply(&ctx, false));
         assert!(!app.pick_open());
@@ -1220,7 +1570,7 @@ pub(super) mod tests {
     fn a_refused_confirm_keeps_the_pick_open() {
         let (mut app, ctx, _h, game) = pick_app(FILTER);
         app.set_reload_after_apply(false);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         std::fs::write(game.path().join("dynamic.filter"), "Show\n# changed\n").unwrap();
         app.pick_confirm(&ctx, true);
         assert!(app.pick_open());
@@ -1270,7 +1620,7 @@ pub(super) mod tests {
     #[test]
     fn other_changes_count_one_per_area() {
         let (mut app, _ctx, _h, _g) = pick_app(FILTER);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         assert_eq!(app.pick_other_changes(), 0);
         let other = app.working.as_ref().unwrap().rows()[1].id;
         app.run_row_actions(vec![RowAction::SetEnabled(other, false)]);
@@ -1289,7 +1639,7 @@ pub(super) mod tests {
         let (mut app, _ctx, _h, _g) = pick_app(FILTER);
         let id0 = app.working.as_ref().unwrap().rows()[0].id;
         app.run_row_actions(vec![RowAction::SetName(id0, "X".into())]);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         assert_eq!(app.pick_other_changes(), 1, "edits before the pick count");
         let chip = first_chip(&app);
         app.pick_edit(PickEdit::Advance(chip));

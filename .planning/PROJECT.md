@@ -8,7 +8,33 @@ FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a
 
 `generate` turns the config into a correct, deterministic PoE2 loot filter — the same translation currently done by hand, done by the tool instead. If nothing else works, this must.
 
-## Current Milestone: v0.8.4 1.0.0c Renames
+## Current State
+
+v0.9.0 Rule Inspect and Item List Disabling shipped 2026-12-17. Next: `/gsd-new-milestone`.
+
+<details>
+<summary>✅ v0.9.0 Rule Inspect and Item List Disabling — SHIPPED 2026-12-17</summary>
+
+**Goal:** A pick first shows which rules catch the item (Rule Inspect, part of the pick), and
+entries of a rule's name lists can be switched off without deleting them.
+
+**Target features:**
+- Show / hide toggles on BaseType and mod-name list entries, stored as a trailing `# ff:off "..."`
+  comment on the same line; a disabled entry moves to the end of the list at once.
+- A UI-free matcher: yes / no / unknown per condition, Continue chains, the final Show / Hide.
+- The pick opens a Caught by list first: jump to a rule to edit it, or New rule into today's
+  picker flow.
+- Release Review at version 0.9.0.
+
+**Key context:** "Rule Inspect" is a dev / changelog name; in the UI it is still the pick. The
+flow and UI are FerrisFilter's proposal for the author to review and rework. Phases run in
+sequence, autonomously; the author reviews everything at the end, and nothing is merged, tagged
+or pushed until the author asks for the release.
+
+</details>
+
+<details>
+<summary>✅ v0.8.4 1.0.0c Renames — SHIPPED 2026-12-17</summary>
 
 **Goal:** A fast patch for the PoE2 1.0.0c renames and the Wombgifts class move.
 
@@ -21,6 +47,8 @@ FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a
 **Key context:** fast patch: only the targeted local suites run; CI runs the full suite on the
 tag. Nothing is merged, tagged or pushed until the author asks for the release (v0.8.3 went out
 without that go-ahead). No README changes.
+
+</details>
 
 <details>
 <summary>✅ v0.8.3 New Unique Art and Missing Classes — SHIPPED 2026-12-16</summary>
@@ -363,8 +391,7 @@ updates install run still waits for a release newer than the running one.
 
 ### Active
 
-- [ ] **Whole-section arrows, unique relic and tablet art, non-gear class groups** (v0.8.3; see
-  REQUIREMENTS.md).
+- [x] **Rule Inspect and list entry toggles** — a pick shows Caught by first; name-list entries switch off via `# ff:off`. *(Validated in Phases 67-70 — LIST, MATCH, INSP, v0.9.0)*
 
 ### Deferred (next-milestone candidates)
 

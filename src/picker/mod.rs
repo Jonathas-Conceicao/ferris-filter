@@ -8,6 +8,7 @@ pub mod aliases;
 pub mod dictionary;
 pub mod entries;
 pub mod item;
+pub mod matcher;
 pub mod parse;
 pub mod session;
 pub mod spec;

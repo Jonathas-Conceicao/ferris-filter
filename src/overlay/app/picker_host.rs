@@ -11,12 +11,14 @@
 //! never changes, so egui never recreates it). It stays opaque: eframe 0.36's wgpu painter only
 //! offers a transparent surface when the root window is transparent too, and even then a
 //! transparent child viewport shows white on Windows.
-//! The view returns deferred actions; they are applied once, after it returns.
+//! The view returns deferred actions; they are applied once, after it returns. The inspect view
+//! (a pick's first view) is drawn in the same window, so New rule does not recreate it.
 
 use egui::{
     Area, Context, Id, Order, Sense, UiBuilder, ViewportBuilder, ViewportCommand, ViewportId, pos2,
 };
 
+use crate::overlay::inspect_view::{InspectOutput, InspectViewIn, inspect_size, inspect_view};
 use crate::overlay::picker_view::{
     PICKER_SIZE, PICKER_TITLE, PickerOutput, PickerViewIn, PickerViewState, picker_size,
     picker_view,
@@ -67,6 +69,8 @@ pub(super) struct PickerHost {
     /// Whether the root window was on screen when this frame started (see `show_picker`).
     pub(super) root_on_screen: bool,
     view: PickerViewState,
+    #[cfg(test)]
+    pub(super) inspect_probe: crate::overlay::inspect_view::InspectProbe,
 }
 
 impl PickerHost {
@@ -109,6 +113,19 @@ fn picker_id() -> ViewportId {
     ViewportId::from_hash_of("ff-picker")
 }
 
+/// The picker window's builder; never changes, so egui never recreates the window (the inspect
+/// view and the new-rule view share it).
+fn picker_builder() -> ViewportBuilder {
+    ViewportBuilder::default()
+        .with_title(PICKER_TITLE)
+        .with_always_on_top()
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_taskbar(false)
+        .with_active(false)
+        .with_inner_size(PICKER_SIZE)
+}
+
 /// How far below the monitor's centre the picker's bottom edge (the item icon) sits.
 const ANCHOR_BELOW_CENTRE: f32 = 260.0;
 
@@ -139,7 +156,11 @@ impl super::OverlayApp {
         popup_active: bool,
     ) {
         if self.pick.flow.is_none() {
-            self.picker_host.reset();
+            if self.pick.inspect.is_some() {
+                self.show_inspect(ctx, popup_active);
+            } else {
+                self.picker_host.reset();
+            }
             return;
         }
         let Some(confirm) = self.pick_confirm_view(preflight) else {
@@ -214,15 +235,7 @@ impl super::OverlayApp {
                         out = picker_view(&mut child, &mut input, view);
                     });
             } else {
-                let builder = ViewportBuilder::default()
-                    .with_title(PICKER_TITLE)
-                    .with_always_on_top()
-                    .with_decorations(false)
-                    .with_resizable(false)
-                    .with_taskbar(false)
-                    .with_active(false)
-                    .with_inner_size(PICKER_SIZE);
-                ctx.show_viewport_immediate(picker_id(), builder, |ui, _class| {
+                ctx.show_viewport_immediate(picker_id(), picker_builder(), |ui, _class| {
                     let (f, c) = ui.ctx().input(|i| {
                         (
                             i.viewport().focused == Some(true),
@@ -248,6 +261,99 @@ impl super::OverlayApp {
             ctx.request_repaint();
         }
         self.apply_picker_output(ctx, out, &confirm);
+    }
+
+    /// Draw the inspect view (in the same window as the picker, so New rule keeps it) and apply
+    /// what it returns.
+    fn show_inspect(&mut self, ctx: &Context, popup_active: bool) {
+        let Some(content) = self.inspect_content() else {
+            return;
+        };
+        let panel = self.picker_host.panel;
+        let root_visible = self.visibility != Visibility::Hidden;
+        // See `show_picker`: the window is first created on a frame that started on screen.
+        if !panel && self.picker_host.window.is_none() && !self.picker_host.root_on_screen {
+            ctx.request_repaint();
+            return;
+        }
+        let skin = self.skin.clone();
+        let mut out = InspectOutput::default();
+        let mut close = false;
+        let size;
+        {
+            let Some(inspect) = self.pick.inspect.as_ref() else {
+                return;
+            };
+            size = inspect_size(&inspect.item, &content, &self.icons);
+            let mut input = InspectViewIn {
+                item: &inspect.item,
+                content: &content,
+                icons: &self.icons,
+                icon_cache: &mut self.icon_cache,
+                skin: &skin,
+                keys_live: false,
+            };
+            #[cfg(test)]
+            let probe = &mut self.picker_host.inspect_probe;
+            if panel {
+                let root = ctx.content_rect();
+                let size = size.min(root.size());
+                let at = root.center() - size / 2.0;
+                Area::new(Id::new("ff-picker-panel"))
+                    .order(Order::Foreground)
+                    .fixed_pos(pos2(at.x, at.y))
+                    .show(ctx, |ui| {
+                        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                        let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
+                        out = inspect_view(
+                            &mut child,
+                            &mut input,
+                            #[cfg(test)]
+                            probe,
+                        );
+                    });
+            } else {
+                ctx.show_viewport_immediate(picker_id(), picker_builder(), |ui, _class| {
+                    let (f, c) = ui.ctx().input(|i| {
+                        (
+                            i.viewport().focused == Some(true),
+                            i.viewport().close_requested(),
+                        )
+                    });
+                    close = c;
+                    if c {
+                        ui.ctx().send_viewport_cmd(ViewportCommand::CancelClose);
+                    }
+                    input.keys_live = f;
+                    out = inspect_view(
+                        ui,
+                        &mut input,
+                        #[cfg(test)]
+                        probe,
+                    );
+                });
+            }
+        }
+        if close {
+            out.close = true;
+        }
+        if !panel {
+            self.place_picker(popup_active, root_visible, size);
+            ctx.request_repaint();
+        }
+        self.apply_inspect_output(out);
+    }
+
+    /// Apply what the inspect view returned: a row click, then New rule, else Close.
+    pub(super) fn apply_inspect_output(&mut self, out: InspectOutput) {
+        if let Some((id, economy)) = out.open {
+            self.pick_open_rule(id, economy);
+        }
+        if out.new_rule {
+            self.pick_new_rule();
+        } else if out.close {
+            self.pick_close();
+        }
     }
 
     /// Find the picker's OS window, place it and show or hide it as the host table says; while
@@ -351,7 +457,7 @@ impl super::OverlayApp {
 
 #[cfg(test)]
 mod tests {
-    use super::super::picker_glue::tests::{item_text, pick_app, text};
+    use super::super::picker_glue::tests::{item_text, open_new, pick_app, text};
     use super::*;
 
     #[test]
@@ -382,7 +488,7 @@ mod tests {
     ) {
         let (mut app, ctx, h, g) = pick_app(FILTER);
         app.picker_host.panel = true;
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         assert!(app.pick_open());
         (app, ctx, h, g)
     }
@@ -416,7 +522,7 @@ mod tests {
         let (mut app, ctx, _h, _g) = pick_app(FILTER);
         app.picker_host.panel = true;
         let before = text(&app);
-        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        open_new(&mut app, "rare-body-armour-sockets.txt");
         app.apply_picker_output(
             &ctx,
             PickerOutput {
@@ -536,6 +642,68 @@ mod tests {
             std::fs::read_to_string(g.path().join("dynamic.filter")).unwrap(),
             disk
         );
+    }
+
+    /// Draw one frame of the open pick as a panel.
+    fn frame(app: &mut super::super::OverlayApp, ctx: &egui::Context) {
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.show_picker(ui.ctx(), Ok(()), false);
+        })
+        .drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn inspect_panel_draws_rows_and_its_buttons_lead_on() {
+        let (mut app, ctx, _h, _g) = pick_app(FILTER.replace("Belts", "Body Armours").as_str());
+        app.picker_host.panel = true;
+        let before = text(&app);
+        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        frame(&mut app, &ctx);
+        let probe = &app.picker_host.inspect_probe;
+        assert_eq!(probe.rows.len(), 1, "the Hide rule catches the armour");
+        assert!(probe.new_rule.is_some() && probe.close.is_some());
+        // A row click keeps the view open.
+        let id = probe.rows[0].0;
+        app.apply_inspect_output(InspectOutput {
+            open: Some((id, false)),
+            ..Default::default()
+        });
+        assert!(app.pick.inspect.is_some());
+        assert_eq!(app.list.expanded, Some(id));
+        // New rule moves to the picker in the same window.
+        app.apply_inspect_output(InspectOutput {
+            new_rule: true,
+            ..Default::default()
+        });
+        assert!(app.pick.flow.is_some() && app.pick.inspect.is_none());
+        frame(&mut app, &ctx);
+        assert_ne!(text(&app), before);
+        // Cancel from there ends the pick as a whole.
+        app.apply_picker_output(
+            &ctx,
+            PickerOutput {
+                cancel: true,
+                ..Default::default()
+            },
+            &on(),
+        );
+        assert!(!app.pick_open());
+        assert_eq!(text(&app), before);
+    }
+
+    #[test]
+    fn inspect_close_ends_the_pick() {
+        let (mut app, ctx, _h, _g) = pick_app(FILTER);
+        app.picker_host.panel = true;
+        let before = text(&app);
+        app.open_pick_text(item_text("rare-body-armour-sockets.txt"));
+        frame(&mut app, &ctx);
+        app.apply_inspect_output(InspectOutput {
+            close: true,
+            ..Default::default()
+        });
+        assert!(!app.pick_open());
+        assert_eq!(text(&app), before);
     }
 
     #[test]

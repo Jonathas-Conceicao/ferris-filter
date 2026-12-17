@@ -39,24 +39,24 @@ pub(crate) const PICKER_SIZE: Vec2 = vec2(TOOLTIP_W, 600.0);
 pub(crate) const PICKER_TITLE: &str = "Pick item";
 
 /// Side padding of the lines and footer inside the tooltip.
-const PAD: f32 = 16.0;
+pub(crate) const PAD: f32 = 16.0;
 /// A text line.
-const LINE_H: f32 = 24.0;
+pub(crate) const LINE_H: f32 = 24.0;
 /// A slider under its number line.
 const SLIDER_H: f32 = 26.0;
 /// Width of a number line's slider.
 const SLIDER_W: f32 = 280.0;
 /// A separator line (art plus the space around it).
-const SEP_H: f32 = 16.0;
+pub(crate) const SEP_H: f32 = 16.0;
 /// A footer control row.
-const CONTROL_H: f32 = 34.0;
+pub(crate) const CONTROL_H: f32 = 34.0;
 /// The summary line.
 const SUMMARY_H: f32 = 22.0;
 /// Space under the header plate and above the tooltip's bottom edge.
-const GAP_TOP: f32 = 6.0;
-const GAP_BOTTOM: f32 = 10.0;
+pub(crate) const GAP_TOP: f32 = 6.0;
+pub(crate) const GAP_BOTTOM: f32 = 10.0;
 /// Space between footer rows.
-const FOOTER_GAP: f32 = 6.0;
+pub(crate) const FOOTER_GAP: f32 = 6.0;
 /// One inventory cell of the item icon.
 const ICON_CELL: f32 = 36.0;
 /// The divider between the tooltip and the icon under it.
@@ -87,7 +87,7 @@ const HOVER_BAND: Color32 = Color32::from_rgba_premultiplied(28, 26, 20, 28);
 /// Its outline.
 const HOVER_EDGE: Color32 = Color32::from_rgba_premultiplied(60, 52, 30, 60);
 /// How long a still pointer waits for a line's tooltip.
-const TIP_DELAY: f32 = 0.25;
+pub(crate) const TIP_DELAY: f32 = 0.25;
 
 const CYCLE_TIP: &str = "Click: next · Right-click: previous";
 const SLIDER_TIP: &str = "Click: Any / item value";
@@ -235,7 +235,7 @@ pub(crate) fn header_kind(item: &Item) -> HeaderKind {
 }
 
 /// The header plate's height: the 4K art at half size.
-fn header_h(kind: HeaderKind) -> f32 {
+pub(crate) fn header_h(kind: HeaderKind) -> f32 {
     match kind {
         HeaderKind::NameAndBase => 119.0 / 2.0,
         _ => 74.0 / 2.0,
@@ -334,15 +334,11 @@ fn tooltip_h(item: &Item, state: &PickerState) -> f32 {
 
 /// The whole picker: the tooltip, the divider and the icon under it.
 pub(crate) fn picker_size(item: &Item, state: &PickerState, icons: &ItemIcons) -> Vec2 {
-    let icon = icon_size(item, icons);
-    vec2(
-        TOOLTIP_W.max(icon.x),
-        tooltip_h(item, state) + ICON_DIVIDER_H + icon.y + ICON_GAP_BOTTOM,
-    )
+    shell_size(item, icons, tooltip_h(item, state))
 }
 
 /// The name shown in the header: the item's name, else its base.
-fn shown_name(item: &Item) -> &str {
+pub(crate) fn shown_name(item: &Item) -> &str {
     if item.name.is_empty() {
         item.display_base().unwrap_or("Item")
     } else {
@@ -390,7 +386,7 @@ pub(crate) fn line_tip(chip: &Chip) -> &'static str {
 }
 
 /// One row of text, cut with an ellipsis past `width`; line breaks flattened to spaces.
-fn one_line(text: &str, font: FontId, color: Color32, width: f32) -> LayoutJob {
+pub(crate) fn one_line(text: &str, font: FontId, color: Color32, width: f32) -> LayoutJob {
     let mut job = LayoutJob::single_section(
         text.replace(['\n', '\r'], " "),
         TextFormat::simple(font, color),
@@ -404,7 +400,7 @@ fn one_line(text: &str, font: FontId, color: Color32, width: f32) -> LayoutJob {
     job
 }
 
-fn line_font() -> FontId {
+pub(crate) fn line_font() -> FontId {
     small_caps(18.0)
 }
 
@@ -447,55 +443,21 @@ pub(crate) fn picker_view(
     ui.style_mut().interaction.tooltip_delay = TIP_DELAY;
     ui.style_mut().interaction.show_tooltips_only_when_still = false;
 
-    let area = ui.max_rect();
-    let painter = ui.painter().clone();
-    painter.rect_filled(area, 0.0, WINDOW_GROUND);
-
-    let frame = frame_type(item);
-    let kind = header_kind(item);
-    let tip_rect = Rect::from_min_size(
-        pos2(area.center().x - TOOLTIP_W / 2.0, area.min.y),
-        vec2(TOOLTIP_W, tooltip_h(item, state)),
-    );
-
-    // Under the tooltip: a divider, then the icon.
-    let divider = Rect::from_center_size(
-        pos2(tip_rect.center().x, tip_rect.max.y + ICON_DIVIDER_H / 2.0),
-        vec2(TOOLTIP_W - 40.0, 6.0),
-    );
-    slice::paint_image(
-        &painter,
-        separator_art(input.skin, FrameType::Rare),
-        divider,
-        Color32::WHITE,
-    );
-    let icon = icon_size(item, input.icons);
-    let icon_rect = Rect::from_min_size(
-        pos2(
-            tip_rect.center().x - icon.x / 2.0,
-            tip_rect.max.y + ICON_DIVIDER_H,
-        ),
-        icon,
-    );
-    paint_item_icon_of(
+    let shell = paint_shell(
         ui,
-        icon_rect,
+        input.skin,
         input.icons,
         input.icon_cache,
-        item.unique_name(),
-        item.display_base().unwrap_or(""),
-        item.filter_class.as_deref(),
+        item,
+        tooltip_h(item, state),
     );
+    let painter = ui.painter().clone();
+    let (frame, kind, tip_rect, plate) = (shell.frame, shell.kind, shell.tip_rect, shell.plate);
     #[cfg(test)]
     {
         view.probe.tooltip = Some(tip_rect);
-        view.probe.icon = Some(icon_rect);
+        view.probe.icon = Some(shell.icon_rect);
     }
-    painter.rect_filled(tip_rect, 0.0, GROUND);
-
-    // Header plate.
-    let plate = Rect::from_min_size(tip_rect.min, vec2(TOOLTIP_W, header_h(kind)));
-    paint_header(&painter, header_art(input.skin, frame, kind), plate);
     let colour = name_colour(frame);
     let text_w = TOOLTIP_W - 2.0 * 44.0;
     match kind {
@@ -612,6 +574,87 @@ pub(crate) fn picker_view(
     out
 }
 
+/// Where [`paint_shell`] put the tooltip's parts.
+pub(crate) struct Shell {
+    pub(crate) frame: FrameType,
+    pub(crate) kind: HeaderKind,
+    /// The tooltip, header plate to bottom edge.
+    pub(crate) tip_rect: Rect,
+    /// The header plate (its text is the caller's).
+    pub(crate) plate: Rect,
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) icon_rect: Rect,
+}
+
+/// The parts every picker view shares: the window ground, the tooltip ground `tooltip_h` tall
+/// with the item's header plate art, and under it the divider and the item icon.
+pub(crate) fn paint_shell(
+    ui: &mut Ui,
+    skin: &Skin,
+    icons: &ItemIcons,
+    icon_cache: &mut IconCache,
+    item: &Item,
+    tooltip_h: f32,
+) -> Shell {
+    let area = ui.max_rect();
+    let painter = ui.painter().clone();
+    painter.rect_filled(area, 0.0, WINDOW_GROUND);
+    let frame = frame_type(item);
+    let kind = header_kind(item);
+    let tip_rect = Rect::from_min_size(
+        pos2(area.center().x - TOOLTIP_W / 2.0, area.min.y),
+        vec2(TOOLTIP_W, tooltip_h),
+    );
+    // Under the tooltip: a divider, then the icon.
+    let divider = Rect::from_center_size(
+        pos2(tip_rect.center().x, tip_rect.max.y + ICON_DIVIDER_H / 2.0),
+        vec2(TOOLTIP_W - 40.0, 6.0),
+    );
+    slice::paint_image(
+        &painter,
+        separator_art(skin, FrameType::Rare),
+        divider,
+        Color32::WHITE,
+    );
+    let icon = icon_size(item, icons);
+    let icon_rect = Rect::from_min_size(
+        pos2(
+            tip_rect.center().x - icon.x / 2.0,
+            tip_rect.max.y + ICON_DIVIDER_H,
+        ),
+        icon,
+    );
+    paint_item_icon_of(
+        ui,
+        icon_rect,
+        icons,
+        icon_cache,
+        item.unique_name(),
+        item.display_base().unwrap_or(""),
+        item.filter_class.as_deref(),
+    );
+    painter.rect_filled(tip_rect, 0.0, GROUND);
+    let plate = Rect::from_min_size(tip_rect.min, vec2(TOOLTIP_W, header_h(kind)));
+    paint_header(&painter, header_art(skin, frame, kind), plate);
+    Shell {
+        frame,
+        kind,
+        tip_rect,
+        plate,
+        icon_rect,
+    }
+}
+
+/// The size of a picker view whose tooltip is `tooltip_h` tall: the tooltip, the divider and
+/// the icon under it.
+pub(crate) fn shell_size(item: &Item, icons: &ItemIcons, tooltip_h: f32) -> Vec2 {
+    let icon = icon_size(item, icons);
+    vec2(
+        TOOLTIP_W.max(icon.x),
+        tooltip_h + ICON_DIVIDER_H + icon.y + ICON_GAP_BOTTOM,
+    )
+}
+
 /// The header art for a frame type and header kind.
 fn header_art(skin: &Skin, frame: FrameType, kind: HeaderKind) -> &ThreeSlice {
     let t = &skin.tooltip;
@@ -628,7 +671,7 @@ fn header_art(skin: &Skin, frame: FrameType, kind: HeaderKind) -> &ThreeSlice {
     }
 }
 
-fn separator_art(skin: &Skin, frame: FrameType) -> &egui::TextureHandle {
+pub(crate) fn separator_art(skin: &Skin, frame: FrameType) -> &egui::TextureHandle {
     let i = match frame {
         FrameType::Normal => 0,
         FrameType::Magic => 1,
@@ -680,7 +723,14 @@ fn paint_header(painter: &egui::Painter, art: &ThreeSlice, rect: Rect) {
 }
 
 /// Text centred in `rect`, cut with … past `width`; the full text on hover when cut.
-fn centred_text(ui: &Ui, rect: Rect, text: &str, font: FontId, colour: Color32, width: f32) {
+pub(crate) fn centred_text(
+    ui: &Ui,
+    rect: Rect,
+    text: &str,
+    font: FontId,
+    colour: Color32,
+    width: f32,
+) {
     let galley = ui.painter().layout_job(one_line(text, font, colour, width));
     let elided = galley.elided;
     let pos = rect.center() - galley.size() / 2.0;
@@ -699,7 +749,7 @@ fn line_band(rect: Rect) -> Rect {
 
 /// The hover band and the click / right-click of a clickable rect. The band follows the
 /// pointer's position this frame, not last frame's hover, so it never lags a frame behind.
-fn clickable(ui: &Ui, rect: Rect, id: Id, tip: &str) -> egui::Response {
+pub(crate) fn clickable(ui: &Ui, rect: Rect, id: Id, tip: &str) -> egui::Response {
     let resp = ui.interact(rect, id, Sense::click());
     let over = resp.hovered()
         || ui
@@ -757,7 +807,12 @@ fn base_line(
 }
 
 /// `Label: value`, centred; returns the value's rect.
-fn paint_label_value(ui: &Ui, rect: Rect, label: &str, parts: &[(&str, Color32)]) -> Vec<Rect> {
+pub(crate) fn paint_label_value(
+    ui: &Ui,
+    rect: Rect,
+    label: &str,
+    parts: &[(&str, Color32)],
+) -> Vec<Rect> {
     let painter = ui.painter();
     let font = line_font();
     let lab = painter.layout_no_wrap(format!("{label}: "), font.clone(), LABEL);

@@ -24,6 +24,7 @@ pub mod grammar;
 pub mod hotkey;
 #[cfg(debug_assertions)]
 pub(crate) mod icon_gallery;
+pub(crate) mod inspect_view;
 pub mod instance;
 pub mod layout;
 pub(crate) mod leagues;

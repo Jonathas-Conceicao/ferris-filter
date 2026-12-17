@@ -12,6 +12,7 @@ use super::block::{BlockId, DisabledState};
 use super::disabled;
 use super::edit::EditError;
 use super::lines::{Eol, Line};
+use super::offlist;
 use super::tokenize::{Operator, TokenizedLine, tokenize};
 
 /// One edit to a single body line.
@@ -29,6 +30,10 @@ pub enum LinePatch {
     /// `CustomAlertSound`), keeping the indent and everything after the last value: its spacing
     /// and a trailing `# comment`. Validated like a value edit.
     Content(String),
+    /// Replace the value span like [`LinePatch::Values`] and the line's `# ff:off` part with
+    /// these disabled entries (none removes the part); a foreign trailing comment is kept in
+    /// front of it. For the name lists (see [`super::offlist`]).
+    ValuesOff(String, Vec<String>),
 }
 
 fn is_ws(b: u8) -> bool {
@@ -110,6 +115,26 @@ fn apply_content(inner: &str, text: &str) -> Result<String, EditError> {
     Ok(out)
 }
 
+/// Values, then the tail rebuilt with `off` as its `# ff:off` part.
+fn apply_values_off(inner: &str, text: &str, off: &[String]) -> Result<String, EditError> {
+    let t = tok(inner)?;
+    let cut = offlist::tail_start(&t);
+    let (foreign, _) = offlist::split_tail(&inner[cut..]);
+    let head = apply_values(&inner[..cut], text)?;
+    Ok(format!("{head}{}", offlist::render_tail(foreign, off)))
+}
+
+/// A disabled entry is written inside quotes: no quote, no control character.
+fn check_entry(e: &str) -> Result<(), EditError> {
+    if e.contains(['\n', '\r']) {
+        return Err(EditError::EmbeddedNewline);
+    }
+    if e.chars().any(|c| c == '"' || c.is_control()) {
+        return Err(EditError::BadEntry);
+    }
+    Ok(())
+}
+
 fn check_text(text: &str) -> Result<(), EditError> {
     if text.contains(['\n', '\r']) {
         return Err(EditError::EmbeddedNewline);
@@ -143,6 +168,12 @@ impl Document {
             | LinePatch::Both(_, t)
             | LinePatch::Whole(t)
             | LinePatch::Content(t) => check_text(t)?,
+            LinePatch::ValuesOff(t, off) => {
+                check_text(t)?;
+                for e in off {
+                    check_entry(e)?;
+                }
+            }
             LinePatch::Operator(_) => {}
         }
         let b = self.block(id).ok_or(EditError::UnknownBlock)?;
@@ -166,6 +197,7 @@ impl Document {
                 format!("{}{v}", &inner[..ws])
             }
             LinePatch::Content(v) => apply_content(inner, v)?,
+            LinePatch::ValuesOff(v, off) => apply_values_off(inner, v, off)?,
         };
         let mut cand: Vec<Line> = self.lines[owned.clone()].to_vec();
         cand[line - owned.start] = Line::new(format!("{head}{new_inner}"), self.lines[line].eol());
@@ -667,5 +699,69 @@ mod tests {
         );
         d.set_continue(id, false).unwrap();
         assert_eq!(s(&d), src);
+    }
+
+    fn off(xs: &[&str]) -> Vec<String> {
+        xs.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn values_off_disable_then_enable_restores_bytes() {
+        for eol in ["\n", "\r\n"] {
+            let src = format!("Show{eol}\tBaseType == \"A\" \"B\"{eol}\tRarity Rare{eol}");
+            let mut d = p(&src);
+            let id = ids(&d)[0];
+            d.patch_line(id, 1, LinePatch::ValuesOff("\"A\"".into(), off(&["B"])))
+                .unwrap();
+            assert_eq!(
+                s(&d),
+                format!("Show{eol}\tBaseType == \"A\" # ff:off \"B\"{eol}\tRarity Rare{eol}")
+            );
+            assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+            d.patch_line(id, 1, LinePatch::ValuesOff("\"A\" \"B\"".into(), vec![]))
+                .unwrap();
+            assert_eq!(s(&d), src);
+        }
+    }
+
+    #[test]
+    fn values_off_keeps_a_foreign_comment_in_front() {
+        let src = "Show\n\tBaseType \"A\" \"B\" # note\n";
+        let mut d = p(src);
+        let id = ids(&d)[0];
+        d.patch_line(id, 1, LinePatch::ValuesOff("\"A\"".into(), off(&["B"])))
+            .unwrap();
+        assert_eq!(s(&d), "Show\n\tBaseType \"A\" # note # ff:off \"B\"\n");
+        d.patch_line(id, 1, LinePatch::ValuesOff("\"A\" \"B\"".into(), vec![]))
+            .unwrap();
+        assert_eq!(s(&d), src);
+    }
+
+    #[test]
+    fn values_patch_keeps_the_off_part() {
+        let mut d = p("Show\n\tBaseType \"A\" # ff:off \"B\"\n");
+        let id = ids(&d)[0];
+        d.patch_line(id, 1, LinePatch::Values("\"A\" \"C\"".into()))
+            .unwrap();
+        assert_eq!(s(&d), "Show\n\tBaseType \"A\" \"C\" # ff:off \"B\"\n");
+    }
+
+    #[test]
+    fn values_off_in_a_disabled_block() {
+        let mut d = p("# Show\n# \tBaseType \"A\" \"B\"\n");
+        let id = ids(&d)[0];
+        d.patch_line(id, 1, LinePatch::ValuesOff("\"B\"".into(), off(&["A"])))
+            .unwrap();
+        assert_eq!(s(&d), "# Show\n# \tBaseType \"B\" # ff:off \"A\"\n");
+    }
+
+    #[test]
+    fn values_off_refuses_a_quote_in_an_entry() {
+        let mut d = p("Show\n\tBaseType \"A\" \"B\"\n");
+        let id = ids(&d)[0];
+        assert!(matches!(
+            d.patch_line(id, 1, LinePatch::ValuesOff("\"A\"".into(), off(&["B\"x"]))),
+            Err(EditError::BadEntry)
+        ));
     }
 }

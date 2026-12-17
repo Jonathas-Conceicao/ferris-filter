@@ -1,5 +1,28 @@
 # Milestones
 
+## v0.9.0 — Rule Inspect and Item List Disabling
+
+**Shipped:** 2026-12-17
+**Phases:** 67-70 (4) · **Plans:** 3 · **Tests:** full suite 2,413 passed locally, again in CI on the tag
+**Timeline:** 2026-12-17
+
+**Delivered:** a pick first shows which rules catch the item, and list entries can be switched off.
+
+**Key accomplishments:**
+
+1. **List entry toggles** — a show / hide check per BaseType and mod-name entry, stored as a
+   trailing `# ff:off "..."` comment; a disabled entry moves to the end at once; the last enabled
+   entry cannot be hidden (`src/filter/offlist.rs`).
+2. **Rule matcher** — `picker::matcher`: yes / no / unknown per condition (unknown counts as no),
+   Continue chains, `# ff:group` as one rule, economy rules included, zero-based defence lines
+   answered from the item's defence types.
+3. **Inspect view** — the pick opens Caught by first (rows jump to the rule on RULES, picker stays
+   open), `Result: Shown` / `Hidden` or `No rule: game default`; New rule continues into the picker,
+   whose Cancel ends the pick. Screenshot mode `--pick-new-rule`. Version 0.9.0.
+
+**Audit:** 19/19 requirements, 4/4 phases; code review fixes recorded in `70-REVIEW.md`. Released
+only after the author's explicit go-ahead (REL-05).
+
 ## v0.8.4 — 1.0.0c Renames
 
 **Shipped:** 2026-12-17

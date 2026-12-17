@@ -15,6 +15,7 @@ pub mod keywords;
 mod lineedit;
 pub mod lines;
 pub mod meta;
+pub mod offlist;
 mod parse;
 pub mod section;
 mod structure;

@@ -892,6 +892,16 @@ mod tests {
     }
 
     #[test]
+    fn apply_edited_keeps_off_parts_byte_exact() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("dynamic.filter");
+        let mut l = LoadedFilter::load(&p).unwrap();
+        let text = "Show\r\n\tBaseType == \"A\" # note # ff:off \"B\" \"C\"\r\n\tHasExplicitMod >= 1 \"Hale\" # ff:off \"of Haast\"\r\n";
+        apply_edited(&mut l, text, EconomyOp::Keep).unwrap();
+        assert_eq!(fs::read_to_string(&p).unwrap(), text);
+    }
+
+    #[test]
     fn gate_numbering_skips_economy_and_counts_after_end() {
         let base = "Show # first\n\tRarity Rare\n\n";
         let with = crate::filter::section::add(base, "Show # eco\n\tRarity Rare\n").unwrap();

@@ -4,8 +4,8 @@
 //! [--leagues <names>|none|loading] [--league <name>] [--price-source live|fallback]
 //! [--update-state idle|checking|downloading|ready:<ver>:<YYYY-MM-DD>] [--hotkey <chord>]
 //! [--capture-hotkey] [--icon-gallery] [--pick-hotkey <chord>] [--capture-pick-hotkey]
-//! [--pick-item <file> [--pick-stage LINE=N]... [--pick-style <name>] [--pick-name <text>]
-//! [--pick-error <text>]] [--toast]` renders the
+//! [--pick-item <file> [--pick-new-rule] [--pick-stage LINE=N]... [--pick-style <name>]
+//! [--pick-name <text>] [--pick-error <text>]] [--toast]` renders the
 //! shell once, saves the frame as a PNG and exits. `--toast` saves the start-up toast's composed
 //! plate instead (no window opens), with the show / hide chord `--hotkey` saves.
 //!
@@ -125,8 +125,10 @@ pub(crate) struct ShotArgs {
     pub pick_hotkey: Option<String>,
     /// Open the Config tab with the Pick item button capturing (not with `--capture-hotkey`).
     pub capture_pick_hotkey: bool,
-    /// Open the item picker on this copied-item text file (a panel over the RULES tab).
+    /// Pick this copied-item text file: the inspect view (a panel over the shell).
     pub pick_item: Option<PathBuf>,
+    /// Press New rule: the new-rule view (implied by the other `--pick-*` flags).
+    pub pick_new_rule: bool,
     /// Click this picker line `n` times after the picker opens (repeatable).
     pub pick_stage: Vec<(PickTarget, usize)>,
     /// Pick this style in the picker.
@@ -202,6 +204,7 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> Result<Option<ShotArg
     let mut pick_hotkey = None;
     let mut capture_pick_hotkey = false;
     let mut pick_item = None;
+    let mut pick_new_rule = false;
     let mut pick_stage = Vec::new();
     let mut pick_style = None;
     let mut pick_name = None;
@@ -378,6 +381,7 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> Result<Option<ShotArg
             }
             "--capture-pick-hotkey" => capture_pick_hotkey = true,
             "--pick-item" => pick_item = Some(PathBuf::from(value("--pick-item")?)),
+            "--pick-new-rule" => pick_new_rule = true,
             "--pick-stage" => {
                 let v = value("--pick-stage")?;
                 let bad = || format!("--pick-stage needs LINE=N (e.g. base=2), got `{v}`");
@@ -397,6 +401,7 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> Result<Option<ShotArg
     }
     if pick_item.is_none() {
         for (flag, set) in [
+            ("--pick-new-rule", pick_new_rule),
             ("--pick-stage", !pick_stage.is_empty()),
             ("--pick-style", pick_style.is_some()),
             ("--pick-name", pick_name.is_some()),
@@ -407,6 +412,12 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> Result<Option<ShotArg
             }
         }
     }
+    // Every picker-line flag edits the new-rule view, so it implies New rule.
+    let pick_new_rule = pick_new_rule
+        || !pick_stage.is_empty()
+        || pick_style.is_some()
+        || pick_name.is_some()
+        || pick_error.is_some();
     Ok(png.map(|png| ShotArgs {
         png,
         tab,
@@ -434,6 +445,7 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> Result<Option<ShotArg
         pick_hotkey,
         capture_pick_hotkey,
         pick_item,
+        pick_new_rule,
         pick_stage,
         pick_style,
         pick_name,
@@ -673,6 +685,21 @@ mod tests {
         assert_eq!(a.pick_style.as_deref(), Some("hidden"));
         assert_eq!(a.pick_name.as_deref(), Some("My rule"));
         assert_eq!(a.pick_error.as_deref(), Some("the filter changed on disk"));
+        assert!(a.pick_new_rule, "the line flags imply New rule");
+        let a = p(&["--screenshot", "a.png", "--pick-item", "x.txt"])
+            .unwrap()
+            .unwrap();
+        assert!(!a.pick_new_rule, "a bare pick is the inspect view");
+        let a = p(&[
+            "--screenshot",
+            "a.png",
+            "--pick-item",
+            "x.txt",
+            "--pick-new-rule",
+        ])
+        .unwrap()
+        .unwrap();
+        assert!(a.pick_new_rule);
         let a = p(&["--screenshot", "a.png", "--picker", "text"])
             .unwrap()
             .unwrap();
@@ -689,6 +716,8 @@ mod tests {
             let e = p(&v).unwrap_err();
             assert!(e.contains("--pick-stage"), "{e}");
         }
+        let e = p(&["--screenshot", "a.png", "--pick-new-rule"]).unwrap_err();
+        assert!(e.contains("--pick-new-rule"), "{e}");
         for flag in [
             "--pick-item",
             "--pick-stage",

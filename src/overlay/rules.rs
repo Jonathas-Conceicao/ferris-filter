@@ -23,6 +23,7 @@ use crate::filter::{
     parse as parse_filter, parse_with_id_base,
 };
 use crate::models::config::{Cancelable, Style, StyleAction, StyleSet};
+use crate::picker::matcher::EconomyBlocks;
 use crate::styled::{self, StyleReport};
 
 /// Refusal copy for a line edit whose target line changed since the frame started.
@@ -62,6 +63,9 @@ pub struct BodyEntry {
     pub values: Vec<String>,
     /// Full raw line text.
     pub text: String,
+    /// The disabled entries of a name-list line (its `# ff:off` part), unquoted; empty for every
+    /// other line.
+    pub off: Vec<String>,
     /// 0-based occurrence of this keyword (case-insensitive) within the block; opaque entries
     /// count among themselves.
     pub ordinal: usize,
@@ -415,6 +419,8 @@ pub struct WorkingFilter {
     /// Grouped rules (several blocks written as one rule), recomputed on every rebuild.
     groups: GroupIndex,
     generation: u64,
+    /// See [`WorkingFilter::economy_revision`].
+    economy_rev: u64,
     /// See [`WorkingFilter::epoch`].
     epoch: u64,
     dirty: bool,
@@ -498,6 +504,8 @@ struct Extracted {
     /// First keyword names of non-Class/BaseType conditions, in order.
     other_names: Vec<String>,
     conditions: Vec<String>,
+    /// Disabled (`# ff:off`) Class / BaseType entries: searchable, never summarised.
+    off: Vec<String>,
 }
 
 fn unquote(s: &str) -> &str {
@@ -536,6 +544,7 @@ fn extract_skipping(doc: &Document, b: &Block, skip: &[usize]) -> Extracted {
         base_type: Vec::new(),
         other_names: Vec::new(),
         conditions: Vec::new(),
+        off: Vec::new(),
     };
     for bl in b.body() {
         let (Some(kw), Some(tok)) = (bl.keyword, bl.tokens.as_ref()) else {
@@ -567,6 +576,8 @@ fn extract_skipping(doc: &Document, b: &Block, skip: &[usize]) -> Extracted {
                 format!("{}: {}", kw.name, values.join(", "))
             };
             out.conditions.push(summary);
+            out.off
+                .extend(crate::filter::offlist::disabled_entries(base, tok));
             if is_class {
                 out.class.extend(values);
             } else {
@@ -708,7 +719,7 @@ impl WorkingFilter {
             hay.push('\n');
         }
         hay.push_str(&label);
-        for v in x.class.iter().chain(x.base_type.iter()) {
+        for v in x.class.iter().chain(x.base_type.iter()).chain(x.off.iter()) {
             hay.push('\n');
             hay.push_str(v);
         }
@@ -759,6 +770,7 @@ impl WorkingFilter {
             blocking: Vec::new(),
             groups: GroupIndex::default(),
             generation: 0,
+            economy_rev: 0,
             epoch: next_epoch(),
             dirty: false,
             rules_edited: false,
@@ -836,6 +848,7 @@ impl WorkingFilter {
                 .class
                 .iter()
                 .chain(x.base_type.iter())
+                .chain(x.off.iter())
                 .chain(x.other_names.iter())
             {
                 hay.push('\n');
@@ -960,6 +973,7 @@ impl WorkingFilter {
 
     /// Projected economy view and dirty flag from the base state and the staged op.
     fn refresh_projection(&mut self) {
+        self.economy_rev += 1;
         self.projected = match self.pending {
             Some(Pending::Add { blocks }) => EconomyView::Present { blocks },
             Some(Pending::Remove) => EconomyView::Absent,
@@ -1140,6 +1154,11 @@ impl WorkingFilter {
             Some(StyleState::Known(n)) => Some(style_locked_status(n)),
             _ => None,
         }
+    }
+
+    /// The edited document, unapplied edits included (what the item matcher reads).
+    pub fn document(&self) -> &Document {
+        &self.doc
     }
 
     pub fn rows(&self) -> &[RuleRow] {
@@ -1352,6 +1371,24 @@ impl WorkingFilter {
         true
     }
 
+    /// The economy rules the item matcher reads, the ones [`Self::economy_rows`] shows: none
+    /// while a remove is staged, the preview's while a staged add or a pending refresh has one,
+    /// else the document's own.
+    pub fn economy_blocks(&self) -> EconomyBlocks<'_> {
+        match (&self.pending, &self.preview) {
+            (Some(Pending::Remove), _) => EconomyBlocks::Omitted,
+            (_, Some(p)) => EconomyBlocks::From(p.document()),
+            (Some(Pending::Add { .. }), None) => EconomyBlocks::Omitted,
+            (None, None) => EconomyBlocks::InDocument,
+        }
+    }
+
+    /// Changes whenever the economy rows may have changed: every rebuild, a staged economy
+    /// add/remove, and every new or dropped preview (whose block ids restart).
+    pub fn economy_revision(&self) -> u64 {
+        self.economy_rev
+    }
+
     /// Whether the economy rows come from a preview (a staged add or a pending refresh).
     pub fn has_economy_preview(&self) -> bool {
         self.preview.is_some()
@@ -1509,6 +1546,12 @@ impl WorkingFilter {
                 ),
                 _ => (None, Vec::new()),
             };
+            let off = match (&keyword, bl.tokens.as_ref()) {
+                (Some(k), Some(t)) if crate::filter::offlist::is_name_list(k.value) => {
+                    crate::filter::offlist::disabled_entries(base, t)
+                }
+                _ => Vec::new(),
+            };
             let key = keyword.map_or_else(String::new, |k| k.name.to_ascii_lowercase());
             let n = seen.entry(key).or_insert(0);
             let ordinal = *n;
@@ -1520,6 +1563,7 @@ impl WorkingFilter {
                 op,
                 values,
                 text: text.to_string(),
+                off,
                 ordinal,
             });
         }

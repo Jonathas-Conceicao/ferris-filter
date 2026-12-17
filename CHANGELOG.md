@@ -12,6 +12,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-17
+
+**Rule Inspect and list toggles** — a pick now shows which rules
+catch the item, and single entries of a list can be switched off.
+
+### Added
+
+- **Rule Inspect:** picking an item first lists the rules of your
+  filter that catch it, in order (with `Continue` rules on the way)
+  and whether it ends up shown or hidden, or `No rule: game default`.
+  Click a rule to open it for editing on the Rules tab; the picker
+  stays open. **New rule** goes on to the picker you know, to make a
+  new rule for the item. Conditions the copied item cannot answer,
+  such as Area Level or mods, count as not matching, so a rule using
+  one is not listed.
+- Each entry of a BaseType or mod-name list has a show / hide toggle.
+  A hidden entry moves to the end of the list and stays in the filter
+  as a `# ff:off` comment on the same line, so the game ignores it.
+  The last shown entry of a list cannot be hidden.
+
 ## [0.8.4] - 2026-12-17
 
 **Patch 1.0.0c names** — the renamed crafting currencies, and

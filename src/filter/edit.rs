@@ -63,6 +63,8 @@ pub enum EditError {
     NotABodyLine,
     #[error("a condition needs at least one value")]
     EmptyValue,
+    #[error("list entries cannot contain quotes or control characters")]
+    BadEntry,
     #[error(
         "this commented-out rule is not valid grammar, so its lines cannot be edited; fix it by hand"
     )]

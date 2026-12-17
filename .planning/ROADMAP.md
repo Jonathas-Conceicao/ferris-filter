@@ -14,7 +14,8 @@
 - ✅ **v0.8.1 New 1.0 Item Classes** — Phases 57-60 (shipped 2026-12-11) — [archive](milestones/v0.8.1-ROADMAP.md)
 - ✅ **v0.8.2 New Item Art and Uniques** — Phases 61-62 (shipped 2026-12-11) — [archive](milestones/v0.8.2-ROADMAP.md)
 - ✅ **v0.8.3 New Unique Art and Missing Classes** — Phases 63-64 (shipped 2026-12-16) — [archive](milestones/v0.8.3-ROADMAP.md)
-- ✅ **v0.8.4 1.0.0c Renames** — Phases 65-66 (shipped 2026-12-17)
+- ✅ **v0.8.4 1.0.0c Renames** — Phases 65-66 (shipped 2026-12-17) — [archive](milestones/v0.8.4-ROADMAP.md)
+- ✅ **v0.9.0 Rule Inspect and Item List Disabling** — Phases 67-70 (shipped 2026-12-17) — [archive](milestones/v0.9.0-ROADMAP.md)
 
 ## Phases
 
@@ -178,42 +179,27 @@ Full detail: [milestones/v0.8.3-ROADMAP.md](milestones/v0.8.3-ROADMAP.md)
 
 </details>
 
-### ✅ v0.8.4 1.0.0c Renames (Phases 65-66) — SHIPPED 2026-12-17
+<details>
+<summary>✅ v0.8.4 1.0.0c Renames (Phases 65-66) — SHIPPED 2026-12-17</summary>
 
 - [x] **Phase 65: 1.0.0c Renames and Wombgifts** - Sanguar names in the fallback prices and the icon pack, Wombgifts in ENDGAME
 - [x] **Phase 66: Release Review** - Targeted tests, docs, version 0.8.4, changelog draft, author review and go-ahead
 
-## Phase Details
+Full detail: [milestones/v0.8.4-ROADMAP.md](milestones/v0.8.4-ROADMAP.md)
 
-### Phase 65: 1.0.0c Renames and Wombgifts
-**Goal**: FerrisFilter uses the 1.0.0c names for Sanguar Resin, Thread and Oil, and Wombgifts sit beside Breachstones
-**Depends on**: Nothing
-**Requirements**: REN-01, REN-02, CLS-03
-**Success Criteria** (what must be TRUE):
-  1. `prices-fallback.json` prices Sanguar Resin, Sanguar Thread and Sanguar Oil at the old items' tiers, and no shipped data names Crimson Copper, Leather or Silver.
-  2. The icon index has the three Sanguar bases with their art; picking one shows it.
-  3. The class picker's ENDGAME group lists Wombgifts right after Breachstones; `generate` output is unchanged.
-**Plans**: inline (CLS-03 built on `topic/dev`, 9615505)
-**Outcome**: the 1.0.0c client rebuild changed only the three names (same item ids, icons and class; 5,016 bases, 506 uniques, build `f3d9bd008fc5ebfd`). Zalatl's Ire, Gatecrasher and Silver Wolves Heirloom still have no art file.
+</details>
 
-### Phase 66: Release Review
-**Goal**: v0.8.4 is clean, documented and ready, released only when the author asks
-**Depends on**: Phase 65
-**Requirements**: REL-01, REL-02, REL-03, REL-04, REL-05
-**Success Criteria** (what must be TRUE):
-  1. The targeted local suites pass, and no in-milestone bug is mentioned outside `.planning/`.
-  2. CLAUDE.md and the `ff-art` README describe the changes.
-  3. `Cargo.toml` reads 0.8.4, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a `## [0.8.4]` draft.
-  4. The author has approved the CHANGELOG section and checked the build.
-  5. The release (merge, tag, push) happens only after the author asks for it.
-**Plans**: 1 plan (inline)
+<details>
+<summary>✅ v0.9.0 Rule Inspect and Item List Disabling (Phases 67-70) — SHIPPED 2026-12-17</summary>
 
-### Progress
+- [x] **Phase 67: List Entry Toggles** - Show / hide per entry of BaseType and mod-name lists, stored as `# ff:off`, moved to the end in the UI
+- [x] **Phase 68: Rule Matcher** - UI-free yes / no / unknown evaluation of a picked item against the loaded filter, Continue chains
+- [x] **Phase 69: Inspect Flow** - The pick opens a Caught by list first; jump to a rule, or New rule into today's picker flow
+- [x] **Phase 70: Release Review** - Cleanup, docs and screenshots, version 0.9.0, changelog draft, author review and go-ahead
 
-| Phase | Plans Complete | Status | Completed |
-|-------|----------------|--------|-----------|
-| 65. 1.0.0c Renames and Wombgifts | inline | Complete | 2026-12-17 |
-| 66. Release Review | 1/1 | Complete | 2026-12-17 |
+Full detail: [milestones/v0.9.0-ROADMAP.md](milestones/v0.9.0-ROADMAP.md)
+
+</details>
 
 ## Backlog
 

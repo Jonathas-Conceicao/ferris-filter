@@ -478,7 +478,7 @@ fn bad_char(c: char) -> bool {
     c == '"' || (c as u32) < 0x20 || c == '\u{7f}'
 }
 
-fn bad_text(s: &str) -> bool {
+pub(crate) fn bad_text(s: &str) -> bool {
     s.chars().any(bad_char)
 }
 

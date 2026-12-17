@@ -1571,7 +1571,8 @@ fn pending_card(
                     Some(cat) if p.keyword.name == "Class" => {
                         class_picker(ui, salt, list.row_epoch, cat, &[])
                     }
-                    _ => quoted_list(ui, salt, &[], chip_hint(p.keyword)),
+                    _ => quoted_list(ui, salt, &[], &[], chip_hint(p.keyword), false)
+                        .map(|c| c.enabled),
                 },
             };
             if bad {
@@ -2022,6 +2023,7 @@ fn raw_value_control(
 type Salt = (BlockId, &'static str, usize, &'static str);
 
 /// Edit for a changed list of quoted names; an empty list removes the line.
+#[cfg(test)]
 pub(crate) fn list_edit(
     id: BlockId,
     entry: &BodyEntry,
@@ -2045,6 +2047,7 @@ pub(crate) fn class_toggle(items: &[String], class: &str, checked: bool) -> Vec<
 }
 
 /// Edit for a `count "name" ...` line. No names left removes the line.
+#[cfg(test)]
 pub(crate) fn count_names_edit(
     id: BlockId,
     entry: &BodyEntry,
@@ -2112,33 +2115,94 @@ fn chip_hint(kw: &Keyword) -> &'static str {
     }
 }
 
-/// A vertical list of quoted names with the quoted-paste add field, capped at 7 rows. Returns
-/// the new list when it changed.
+/// A name list after one frame of its editor: the enabled entries and the disabled
+/// (`# ff:off`) ones, each in line order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ListChange {
+    pub enabled: Vec<String>,
+    pub off: Vec<String>,
+}
+
+/// Apply one frame's outcome of [`widgets::entry_list`] to `items` / `off`. Disabling moves an
+/// entry to the end of the disabled ones, enabling to the end of the enabled ones; the only
+/// enabled entry can be neither disabled nor removed while disabled entries remain. An added
+/// entry is enabled (a disabled copy of it is switched back on). `None` when nothing changed.
+pub(crate) fn list_change(
+    items: &[String],
+    off: &[String],
+    out: &widgets::ChipListOutcome,
+) -> Option<ListChange> {
+    let mut next = ListChange {
+        enabled: items.to_vec(),
+        off: off.to_vec(),
+    };
+    let lone = items.len() == 1;
+    if let Some(i) = out.removed {
+        if i < items.len() {
+            if !(lone && !off.is_empty()) {
+                next.enabled.remove(i);
+            }
+        } else if i - items.len() < off.len() {
+            next.off.remove(i - items.len());
+        }
+    } else if let Some(i) = out.toggled {
+        if i < items.len() {
+            if !lone {
+                let e = next.enabled.remove(i);
+                next.off.push(e);
+            }
+        } else if i - items.len() < off.len() {
+            let e = next.off.remove(i - items.len());
+            next.enabled.push(e);
+        }
+    }
+    for a in &out.added {
+        if next.enabled.contains(a) {
+            continue;
+        }
+        next.off.retain(|o| o != a);
+        next.enabled.push(a.clone());
+    }
+    (next.enabled != items || next.off != off).then_some(next)
+}
+
+/// A vertical list of quoted names with the quoted-paste add field, capped at 7 rows, with a
+/// show / hide toggle per entry when `toggles`. Returns the new lists when they changed.
 fn quoted_list(
     ui: &mut egui::Ui,
     salt: impl std::hash::Hash,
     items: &[String],
+    off: &[String],
     hint_text: &str,
-) -> Option<Vec<String>> {
-    let out = widgets::string_list(ui, salt, items, hint_text, 7);
+    toggles: bool,
+) -> Option<ListChange> {
+    let out = widgets::entry_list(ui, salt, items, off, hint_text, 7, toggles);
     if let Some(msg) = &out.rejected {
         hint(ui, msg);
     }
-    let mut next = items.to_vec();
-    let mut changed = false;
-    if let Some(i) = out.removed
-        && i < next.len()
-    {
-        next.remove(i);
-        changed = true;
+    list_change(items, off, &out)
+}
+
+/// Edit for a name-list line: `value` holds the enabled entries, `off` the disabled ones. With
+/// the disabled part unchanged this is a plain value edit (no entries left removes the line);
+/// otherwise both are rewritten in one [`LinePatch::ValuesOff`].
+pub(crate) fn names_edit(
+    id: BlockId,
+    entry: &BodyEntry,
+    value: &Value,
+    off: &[String],
+) -> Result<Option<RowAction>, EncodeError> {
+    if off == entry.off.as_slice() {
+        return values_edit(id, entry, value);
     }
-    for a in out.added {
-        if !next.contains(&a) {
-            next.push(a);
-            changed = true;
-        }
+    if off.iter().any(|o| grammar::bad_text(o)) {
+        return Err(EncodeError::BadText);
     }
-    changed.then_some(next)
+    match grammar::encode(value) {
+        Ok(t) => Ok(Some(edit(id, entry, LinePatch::ValuesOff(t, off.to_vec())))),
+        Err(EncodeError::Empty) if off.is_empty() => Ok(Some(remove(id, entry))),
+        Err(e) => Err(e),
+    }
 }
 
 /// Selected classes the catalogue does not list; kept on write-back and surfaced on one line.
@@ -2238,12 +2302,22 @@ fn list_control(
 ) {
     let next = match card.classes {
         Some(cat) if card.kw.name == "Class" => {
-            class_picker(ui, card.salt("class"), row_epoch, cat, names)
+            class_picker(ui, card.salt("class"), row_epoch, cat, names).map(|enabled| ListChange {
+                enabled,
+                off: card.entry.off.clone(),
+            })
         }
-        _ => quoted_list(ui, card.salt("chips"), names, chip_hint(card.kw)),
+        _ => quoted_list(
+            ui,
+            card.salt("chips"),
+            names,
+            &card.entry.off,
+            chip_hint(card.kw),
+            card.kw.name != "Class",
+        ),
     };
     if let Some(next) = next {
-        let res = list_edit(card.id, card.entry, &next);
+        let res = names_edit(card.id, card.entry, &Value::List(next.enabled), &next.off);
         card.commit(ui, res, actions);
     }
 }
@@ -2329,16 +2403,26 @@ fn count_names_control(
     } else {
         caption(ui, "Any of these:");
     }
-    let next = quoted_list(ui, card.salt("names"), names, chip_hint(card.kw));
+    let next = quoted_list(
+        ui,
+        card.salt("names"),
+        names,
+        &card.entry.off,
+        chip_hint(card.kw),
+        true,
+    );
     if next.is_none() && new_count == count {
         return;
     }
-    let res = count_names_edit(
-        card.id,
-        card.entry,
-        new_count,
-        next.as_deref().unwrap_or(names),
-    );
+    let (names, off) = match &next {
+        Some(n) => (n.enabled.as_slice(), n.off.as_slice()),
+        None => (names, card.entry.off.as_slice()),
+    };
+    let value = Value::CountNames {
+        count: new_count,
+        names: names.to_vec(),
+    };
+    let res = names_edit(card.id, card.entry, &value, off);
     card.commit(ui, res, actions);
 }
 
@@ -4161,8 +4245,228 @@ mod tests {
             assert!(a.is_empty(), "idle frame emitted {a:?}");
         }
         let src = include_str!("body.rs");
-        assert!(src.contains(&["widgets::string", "_list("].concat()));
+        assert!(src.contains(&["widgets::entry", "_list("].concat()));
         assert!(!src.contains(&["fn list", "_chips"].concat()));
+    }
+
+    fn sv(xs: &[&str]) -> Vec<String> {
+        xs.iter().map(|x| x.to_string()).collect()
+    }
+
+    fn outcome(
+        removed: Option<usize>,
+        toggled: Option<usize>,
+        added: &[&str],
+    ) -> widgets::ChipListOutcome {
+        widgets::ChipListOutcome {
+            removed,
+            toggled,
+            added: sv(added),
+            rejected: None,
+        }
+    }
+
+    #[test]
+    fn list_change_moves_toggled_entries_to_the_end() {
+        let items = sv(&["A", "B", "C"]);
+        let off = sv(&["X"]);
+        let c = list_change(&items, &off, &outcome(None, Some(0), &[])).unwrap();
+        assert_eq!((c.enabled, c.off), (sv(&["B", "C"]), sv(&["X", "A"])));
+        let c = list_change(&items, &off, &outcome(None, Some(3), &[])).unwrap();
+        assert_eq!((c.enabled, c.off), (sv(&["A", "B", "C", "X"]), sv(&[])));
+        let c = list_change(&items, &off, &outcome(Some(3), None, &[])).unwrap();
+        assert_eq!((c.enabled, c.off), (items.clone(), sv(&[])));
+        let c = list_change(&items, &off, &outcome(Some(1), None, &[])).unwrap();
+        assert_eq!((c.enabled, c.off), (sv(&["A", "C"]), off.clone()));
+        assert_eq!(list_change(&items, &off, &outcome(None, None, &[])), None);
+    }
+
+    #[test]
+    fn list_change_guards_the_last_enabled_entry() {
+        let items = sv(&["A"]);
+        let off = sv(&["X"]);
+        assert_eq!(
+            list_change(&items, &off, &outcome(None, Some(0), &[])),
+            None
+        );
+        assert_eq!(
+            list_change(&items, &off, &outcome(Some(0), None, &[])),
+            None
+        );
+        // With nothing disabled, removing the last entry still empties the list.
+        let c = list_change(&items, &[], &outcome(Some(0), None, &[])).unwrap();
+        assert!(c.enabled.is_empty());
+    }
+
+    #[test]
+    fn list_change_adds_enabled_and_revives_a_disabled_copy() {
+        let items = sv(&["A"]);
+        let off = sv(&["X", "Y"]);
+        let c = list_change(&items, &off, &outcome(None, None, &["X", "N", "A"])).unwrap();
+        assert_eq!((c.enabled, c.off), (sv(&["A", "X", "N"]), sv(&["Y"])));
+    }
+
+    /// Apply one list-editor outcome to the `n`-th BaseType-like list line of rule `row`.
+    fn list_step(
+        wf: &mut WorkingFilter,
+        row: usize,
+        kw: &str,
+        out: widgets::ChipListOutcome,
+    ) -> bool {
+        let id = wf.rows()[row].id;
+        let entries = wf.body_view(id);
+        let e = entries
+            .iter()
+            .find(|e| e.keyword.is_some_and(|k| k.name == kw))
+            .unwrap();
+        let k = e.keyword.unwrap();
+        let tokens: Vec<&str> = e.values.iter().map(String::as_str).collect();
+        let (value, names) = match grammar::decode(k, &tokens) {
+            Value::List(n) => (None, n),
+            Value::CountNames { count, names } => (count, names),
+            v => panic!("{v:?}"),
+        };
+        let Some(c) = list_change(&names, &e.off, &out) else {
+            return false;
+        };
+        let v = if k.value == ValueShape::CountThenNames {
+            Value::CountNames {
+                count: value,
+                names: c.enabled,
+            }
+        } else {
+            Value::List(c.enabled)
+        };
+        let a = names_edit(id, e, &v, &c.off).unwrap().unwrap();
+        wf.apply_action(a).changed
+    }
+
+    #[test]
+    fn off_lines_load_and_toggle_byte_exactly() {
+        for eol in ["\n", "\r\n"] {
+            let src = format!(
+                "Show{eol}\tBaseType == \"A\" \"B\" # note # ff:off \"C\"{eol}\tRarity Rare{eol}"
+            );
+            let mut wf = WorkingFilter::from_text(&src);
+            assert!(!wf.is_dirty());
+            assert_eq!(wf.text(), src);
+            let e = wf.body_view(wf.rows()[0].id);
+            assert_eq!(e[0].off, sv(&["C"]));
+            assert!(wf.rows()[0].errors.is_empty() && wf.rows()[0].warnings.is_empty());
+            // Disable B (the last enabled entry): it goes to the end of the off part.
+            assert!(list_step(
+                &mut wf,
+                0,
+                "BaseType",
+                outcome(None, Some(1), &[])
+            ));
+            assert_eq!(
+                wf.text(),
+                format!(
+                    "Show{eol}\tBaseType == \"A\" # note # ff:off \"C\" \"B\"{eol}\tRarity Rare{eol}"
+                )
+            );
+            assert!(wf.is_dirty());
+            // Enable C, then B: both land at the end of the enabled entries.
+            assert!(list_step(
+                &mut wf,
+                0,
+                "BaseType",
+                outcome(None, Some(1), &[])
+            ));
+            assert!(list_step(
+                &mut wf,
+                0,
+                "BaseType",
+                outcome(None, Some(2), &[])
+            ));
+            assert_eq!(
+                wf.text(),
+                format!("Show{eol}\tBaseType == \"A\" \"C\" \"B\" # note{eol}\tRarity Rare{eol}")
+            );
+            wf.revert();
+            assert_eq!(wf.text(), src);
+            assert!(!wf.is_dirty());
+        }
+    }
+
+    #[test]
+    fn disable_then_enable_of_the_last_entry_restores_the_bytes() {
+        let src = "Show\n  BaseType == \"A\" \"B\"\n";
+        let mut wf = WorkingFilter::from_text(src);
+        assert!(list_step(
+            &mut wf,
+            0,
+            "BaseType",
+            outcome(None, Some(1), &[])
+        ));
+        assert_eq!(wf.text(), "Show\n  BaseType == \"A\" # ff:off \"B\"\n");
+        assert!(list_step(
+            &mut wf,
+            0,
+            "BaseType",
+            outcome(None, Some(1), &[])
+        ));
+        assert_eq!(wf.text(), src);
+        assert!(!wf.is_dirty());
+    }
+
+    #[test]
+    fn mod_lists_toggle_and_keep_their_count() {
+        let mut wf = WorkingFilter::from_text("Show\n  HasExplicitMod >= 2 \"Hale\" \"Haast\"\n");
+        assert!(list_step(
+            &mut wf,
+            0,
+            "HasExplicitMod",
+            outcome(None, Some(0), &[])
+        ));
+        assert_eq!(
+            wf.text(),
+            "Show\n  HasExplicitMod >= 2 \"Haast\" # ff:off \"Hale\"\n"
+        );
+        // Removing the disabled entry drops the whole off part.
+        assert!(list_step(
+            &mut wf,
+            0,
+            "HasExplicitMod",
+            outcome(Some(1), None, &[])
+        ));
+        assert_eq!(wf.text(), "Show\n  HasExplicitMod >= 2 \"Haast\"\n");
+    }
+
+    #[test]
+    fn disabled_entries_are_searchable_but_not_summarised() {
+        let wf =
+            WorkingFilter::from_text("Show\n  BaseType == \"Ruby Ring\" # ff:off \"Iron Ring\"\n");
+        let id = wf.rows()[0].id;
+        assert!(wf.row_matches(id, "iron ring"));
+        assert!(
+            !wf.rows()[0].summary.contains("Iron"),
+            "{}",
+            wf.rows()[0].summary
+        );
+    }
+
+    #[test]
+    fn grouped_rules_keep_their_lists_identical() {
+        let text = "# ff:group abc 1/2\nShow\n  BaseType == \"A\" \"B\"\n  BaseArmour > 0\n  BaseEvasion 0\n\n# ff:group abc 2/2\nShow\n  BaseType == \"A\" \"B\"\n  BaseArmour 0\n  BaseEvasion > 0\n";
+        let mut wf = WorkingFilter::from_text(text);
+        assert_eq!(wf.rows().len(), 1);
+        assert!(list_step(
+            &mut wf,
+            0,
+            "BaseType",
+            outcome(None, Some(0), &[])
+        ));
+        assert_eq!(wf.rows().len(), 1, "{}", wf.text());
+        assert_eq!(
+            wf.text()
+                .matches("BaseType == \"B\" # ff:off \"A\"")
+                .count(),
+            2,
+            "{}",
+            wf.text()
+        );
     }
 
     #[test]

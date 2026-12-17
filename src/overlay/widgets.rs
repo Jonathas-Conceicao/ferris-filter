@@ -406,7 +406,15 @@ pub struct ChipListOutcome {
     pub added: Vec<String>,
     /// A visible refusal message, when an entry was not added.
     pub rejected: Option<String>,
+    /// Index of the entry whose show / hide toggle was clicked ([`entry_list`]: the enabled
+    /// entries first, then the disabled ones).
+    pub toggled: Option<usize>,
 }
+
+/// Tooltip of a list entry's show / hide toggle.
+pub const ENTRY_TOGGLE_TIP: &str = "Show / hide this entry";
+/// Tooltip of the greyed toggle (and remove X) of a line's last enabled entry.
+pub const LAST_ENTRY_TIP: &str = "Disable the rule or remove the condition instead";
 
 const CHIP_REJECT_MESSAGE: &str = "Values cannot contain quotes or control characters";
 
@@ -543,24 +551,45 @@ pub fn string_list(
     hint: &str,
     max_rows: usize,
 ) -> ChipListOutcome {
+    entry_list(ui, id_salt, items, &[], hint, max_rows, false)
+}
+
+/// [`string_list`] over a name list with disabled entries: the enabled `items`, then the
+/// disabled `off` entries drawn dimmed. With `toggles` (and an enabled `Ui`; a read-only rule
+/// shows none) each entry has a show / hide round check at its left; the only enabled entry's
+/// check is greyed, and so is its remove X while disabled entries remain (the line would match
+/// everything). Indices in the outcome run over `items` then `off`.
+pub fn entry_list(
+    ui: &mut egui::Ui,
+    id_salt: impl std::hash::Hash,
+    items: &[String],
+    off: &[String],
+    hint: &str,
+    max_rows: usize,
+    toggles: bool,
+) -> ChipListOutcome {
     const ROW_H: f32 = 28.0;
+    const CHECK: f32 = 22.0;
     let id = salted_id(ui, id_salt);
     let mut outcome = ChipListOutcome::default();
     let skin = crate::skin::of(ui.ctx());
+    let toggles = toggles && ui.is_enabled();
+    let total = items.len() + off.len();
+    let lone = items.len() == 1;
 
     // A disabled scroll area cannot scroll, so a read-only list (an economy rule) shows every
     // entry instead of capping at `max_rows`.
-    let max_rows = if ui.is_enabled() {
-        max_rows
-    } else {
-        items.len()
-    };
-    if !items.is_empty() {
-        let height = (items.len() as f32 * ROW_H).min(max_rows as f32 * ROW_H);
+    let max_rows = if ui.is_enabled() { max_rows } else { total };
+    if total > 0 {
+        let height = (total as f32 * ROW_H).min(max_rows as f32 * ROW_H);
         ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             crate::skin::widgets::ff_scroll_area(ui, &skin, id.with("scroll"), |ui| {
-                for (index, item) in items.iter().enumerate() {
+                let all = items
+                    .iter()
+                    .map(|i| (i, true))
+                    .chain(off.iter().map(|o| (o, false)));
+                for (index, (item, on)) in all.enumerate() {
                     let (rect, _) = ui.allocate_exact_size(
                         egui::vec2(ui.available_width(), ROW_H),
                         egui::Sense::hover(),
@@ -569,18 +598,52 @@ pub fn string_list(
                         egui::pos2(rect.max.x - 14.0, rect.center().y),
                         egui::vec2(24.0, 24.0),
                     );
-                    let text_w = (x_rect.min.x - rect.min.x - 12.0).max(20.0);
-                    let mut job = egui::text::LayoutJob::simple(
-                        item.clone(),
-                        regular(15.0),
-                        pal::VALUE,
-                        text_w,
-                    );
+                    let mut text_x = rect.min.x + 8.0;
+                    let last = on && lone;
+                    if toggles {
+                        let check_rect = egui::Rect::from_min_size(
+                            egui::pos2(rect.min.x + 4.0, rect.center().y - CHECK / 2.0),
+                            egui::vec2(CHECK, CHECK),
+                        );
+                        text_x = check_rect.max.x + 8.0;
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(check_rect), |ui| {
+                            if last {
+                                ui.disable();
+                            }
+                            let mut checked = on;
+                            let r = ui
+                                .push_id(id.with(("toggle", index)), |ui| {
+                                    crate::skin::widgets::ff_check(
+                                        ui,
+                                        &skin,
+                                        &mut checked,
+                                        ENTRY_TOGGLE_TIP,
+                                    )
+                                })
+                                .inner;
+                            #[cfg(test)]
+                            X_RECTS.with(|m| {
+                                m.borrow_mut().insert(id.with(("toggle", index)), r.rect)
+                            });
+                            let r = if last {
+                                r.on_disabled_hover_text(LAST_ENTRY_TIP)
+                            } else {
+                                r.on_hover_text(ENTRY_TOGGLE_TIP)
+                            };
+                            if r.changed() {
+                                outcome.toggled = Some(index);
+                            }
+                        });
+                    }
+                    let text_w = (x_rect.min.x - text_x - 4.0).max(20.0);
+                    let colour = if on { pal::VALUE } else { pal::DISABLED };
+                    let mut job =
+                        egui::text::LayoutJob::simple(item.clone(), regular(15.0), colour, text_w);
                     job.wrap.max_rows = 1;
                     job.wrap.break_anywhere = true;
                     let galley = ui.painter().layout_job(job);
                     let text_rect = egui::Rect::from_min_size(
-                        egui::pos2(rect.min.x + 8.0, rect.center().y - galley.size().y / 2.0),
+                        egui::pos2(text_x, rect.center().y - galley.size().y / 2.0),
                         galley.size(),
                     );
                     // The label sits on top of the row, so it owns the tooltip (also in a
@@ -588,8 +651,15 @@ pub fn string_list(
                     selectable_text(ui, id.with(("sel", index)), text_rect, galley)
                         .on_hover_text(item);
                     let label = format!("Remove {item}");
+                    let x_locked = last && !off.is_empty();
                     ui.scope_builder(egui::UiBuilder::new().max_rect(x_rect), |ui| {
-                        if remove_x_button_with_id(ui, id.with(("x", index)), &label).clicked() {
+                        if x_locked {
+                            ui.disable();
+                        }
+                        let r = remove_x_button_with_id(ui, id.with(("x", index)), &label);
+                        if x_locked {
+                            r.on_disabled_hover_text(LAST_ENTRY_TIP);
+                        } else if r.clicked() {
                             outcome.removed = Some(index);
                         }
                     });
@@ -1412,6 +1482,81 @@ mod tests {
         .drop_without_applying_deltas();
         assert_eq!(out.removed, Some(1));
         assert!(out.added.is_empty());
+    }
+
+    /// One frame of an `entry_list` with a click at the toggle (or X) of entry `index`.
+    fn entry_list_click(
+        items: &[String],
+        off: &[String],
+        toggles: bool,
+        what: &'static str,
+        index: usize,
+    ) -> (ChipListOutcome, Rect) {
+        let ctx = headless_ctx();
+        let mut key = egui::Id::NULL;
+        ctx.run_ui(RawInput::default(), |ui| {
+            key = salted_id(ui, "list").with((what, index));
+            entry_list(ui, "list", items, off, "hint", 7, toggles);
+        })
+        .drop_without_applying_deltas();
+        let rect = X_RECTS.with(|m| m.borrow().get(&key).copied().unwrap_or(Rect::NOTHING));
+        let mut out = ChipListOutcome::default();
+        if rect != Rect::NOTHING {
+            ctx.run_ui(click_at(rect.center()), |ui| {
+                out = entry_list(ui, "list", items, off, "hint", 7, toggles);
+            })
+            .drop_without_applying_deltas();
+        }
+        (out, rect)
+    }
+
+    fn strings(xs: &[&str]) -> Vec<String> {
+        xs.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn entry_toggle_sits_left_and_reports_its_index() {
+        let items = strings(&["A", "B"]);
+        let off = strings(&["C"]);
+        let (out, rect) = entry_list_click(&items, &off, true, "toggle", 2);
+        assert!(rect.min.x < 20.0, "toggle at the row's left: {rect:?}");
+        assert_eq!(out.toggled, Some(2));
+        assert_eq!(out.removed, None);
+        let (out, _) = entry_list_click(&items, &off, true, "toggle", 0);
+        assert_eq!(out.toggled, Some(0));
+        let (out, _) = entry_list_click(&items, &off, true, "x", 2);
+        assert_eq!(out.removed, Some(2));
+    }
+
+    #[test]
+    fn lone_enabled_entry_toggle_and_x_are_inert() {
+        let items = strings(&["A"]);
+        let off = strings(&["C"]);
+        let (out, rect) = entry_list_click(&items, &off, true, "toggle", 0);
+        assert_ne!(rect, Rect::NOTHING);
+        assert_eq!(out, ChipListOutcome::default());
+        let (out, _) = entry_list_click(&items, &off, true, "x", 0);
+        assert_eq!(out, ChipListOutcome::default());
+        // Without disabled entries the lone X still removes (the line goes).
+        let (out, _) = entry_list_click(&items, &[], true, "x", 0);
+        assert_eq!(out.removed, Some(0));
+    }
+
+    #[test]
+    fn no_toggles_without_the_flag_or_in_a_read_only_list() {
+        let items = strings(&["A", "B"]);
+        let (_, rect) = entry_list_click(&items, &[], false, "toggle", 0);
+        assert_eq!(rect, Rect::NOTHING);
+        let ctx = headless_ctx();
+        let mut key = egui::Id::NULL;
+        X_RECTS.with(|m| m.borrow_mut().clear());
+        ctx.run_ui(RawInput::default(), |ui| {
+            ui.disable();
+            key = salted_id(ui, "list").with(("toggle", 0usize));
+            entry_list(ui, "list", &items, &[], "hint", 7, true);
+        })
+        .drop_without_applying_deltas();
+        assert!(X_RECTS.with(|m| m.borrow().get(&key).is_none()));
     }
 
     fn string_list_commit(draft: &str) -> (ChipListOutcome, String) {

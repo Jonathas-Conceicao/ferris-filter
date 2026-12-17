@@ -414,6 +414,7 @@ mod tests {
             op,
             values: vec![val.to_string()],
             text: format!("\t{kw} {val}"),
+            off: Vec::new(),
             ordinal: 0,
         }
     }

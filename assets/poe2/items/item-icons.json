@@ -1,9 +1,9 @@
 {
   "format": 1,
-  "build_id": "696347e11a3058c6",
+  "build_id": "f3d9bd008fc5ebfd",
   "px_per_cell": 64,
   "quality": 85,
-  "schema_created": 1797289730,
+  "schema_created": 1797446060,
   "icon_count": 3402,
   "classes": [
     {
@@ -50954,7 +50954,7 @@
       ]
     },
     {
-      "name": "Crimson Copper",
+      "name": "Sanguar Resin",
       "id": "Metadata/Items/Currency/ConquerorsReforgeWeaponModTier",
       "icon": 2839,
       "class": 0,
@@ -50994,7 +50994,7 @@
       ]
     },
     {
-      "name": "Crimson Leather",
+      "name": "Sanguar Thread",
       "id": "Metadata/Items/Currency/ConquerorsReforgeArmourModTier",
       "icon": 2843,
       "class": 0,
@@ -51034,7 +51034,7 @@
       ]
     },
     {
-      "name": "Crimson Silver",
+      "name": "Sanguar Oil",
       "id": "Metadata/Items/Currency/ConquerorsReforgeJewelleryModTier",
       "icon": 2847,
       "class": 0,

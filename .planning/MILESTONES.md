@@ -1,5 +1,23 @@
 # Milestones
 
+## v0.8.4 — 1.0.0c Renames
+
+**Shipped:** 2026-12-17
+**Phases:** 65-66 (2) · **Plans:** 1 · **Tests:** targeted local suites, full suite in CI on the tag
+**Timeline:** 2026-12-16 → 2026-12-17
+
+**Delivered:** the PoE2 1.0.0c names and Wombgifts beside Breachstones.
+
+**Key accomplishments:**
+
+1. **1.0.0c renames** — Crimson Copper / Leather / Silver are Sanguar Resin / Thread / Oil in the
+   fallback prices (same tiers) and in the icon pack rebuilt from the 1.0.0c client (build
+   `f3d9bd008fc5ebfd`; only those names changed).
+2. **Wombgifts** — moved from OTHER to ENDGAME, right after Breachstones. Version 0.8.4.
+
+**Audit:** fast patch, no separate audit file: 8/8 requirements, 2/2 phases. Released only after
+the author's explicit go-ahead (REL-05).
+
 ## v0.8.3 — New Unique Art and Missing Classes
 
 **Shipped:** 2026-12-16

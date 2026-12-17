@@ -12,6 +12,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-17
+
+**Patch 1.0.0c names** — the renamed crafting currencies, and
+Wombgifts beside Breachstones.
+
+### Changed
+
+- Crimson Copper, Crimson Leather and Crimson Silver are now Sanguar
+  Resin, Sanguar Thread and Sanguar Oil, as renamed in patch 1.0.0c.
+  The fallback prices and the item picker use the new names. A rule
+  in your own filter that still names the old ones no longer matches
+  in game; rename them by hand.
+- Wombgifts moved from the **Other** class group to **Endgame**,
+  right after Breachstones.
+
 ## [0.8.3] - 2026-12-16
 
 **More classes and unique art** — the rest of the item classes and

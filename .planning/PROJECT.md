@@ -8,7 +8,22 @@ FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a
 
 `generate` turns the config into a correct, deterministic PoE2 loot filter — the same translation currently done by hand, done by the tool instead. If nothing else works, this must.
 
-## Current Milestone: v0.8.3 New Unique Art and Missing Classes
+## Current Milestone: v0.8.4 1.0.0c Renames
+
+**Goal:** A fast patch for the PoE2 1.0.0c renames and the Wombgifts class move.
+
+**Target features:**
+- Crimson Copper / Leather / Silver become Sanguar Resin / Thread / Oil in `prices-fallback.json`
+  (same tiers) and in the icon pack, rebuilt from the 1.0.0c client.
+- Wombgifts move from OTHER to ENDGAME, right after Breachstones (built: 9615505).
+- Release Review at version 0.8.4.
+
+**Key context:** fast patch: only the targeted local suites run; CI runs the full suite on the
+tag. Nothing is merged, tagged or pushed until the author asks for the release (v0.8.3 went out
+without that go-ahead). No README changes.
+
+<details>
+<summary>✅ v0.8.3 New Unique Art and Missing Classes — SHIPPED 2026-12-16</summary>
 
 **Goal:** A fast patch: section arrows that move whole sections, unique art for relics and
 tablets, and the non-gear PoE2 classes in the overlay's class catalog.
@@ -25,6 +40,8 @@ tablets, and the non-gear PoE2 classes in the overlay's class catalog.
 **Key context:** the section fix and the relic art are built (5d25b58, 8ae2e13). Fast patch: only
 the targeted local suites run; CI runs the full suite on the tag. Out: Transcendent Arm / Leg and
 Sanctified Relics (metadata only), axes, claws and flails (not in game yet). No README changes.
+
+</details>
 
 <details>
 <summary>✅ v0.8.2 New Item Art and Uniques — SHIPPED 2026-12-11</summary>

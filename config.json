@@ -28,9 +28,9 @@
   ],
   "endgameClasses": [
     "Waystones", "Tablet", "Map Fragments", "Pinnacle Keys", "Vault Keys",
-    "Expedition Logbooks", "Trial Coins", "Breachstones", "Memories"
+    "Expedition Logbooks", "Trial Coins", "Breachstones", "Wombgifts", "Memories"
   ],
-  "otherClasses": ["Relics", "Quest Items", "Wombgifts"],
+  "otherClasses": ["Relics", "Quest Items"],
 
   "alwaysShow": {
     "currency": { "style": "tiered S-F (base lists are curated data, kept outside this model)" },

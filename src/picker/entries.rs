@@ -599,10 +599,8 @@ mod tests {
         let ladder = texts(&ladder_of(EntryId::Base, &it).unwrap());
         assert_eq!(ladder[0], "BaseType == \"Vase Relic\"");
         assert_eq!(ladder[1], "Class == \"Relics\"");
-        assert!(
-            ladder[2].starts_with("Class == \"Relics\" \"Quest Items\""),
-            "{ladder:?}"
-        );
+        // Wombgifts sit in ENDGAME beside Breachstones, so OTHER is just these two.
+        assert_eq!(ladder[2], "Class == \"Relics\" \"Quest Items\"");
         assert_eq!(ladder[3], "off");
         // Not gear: no Quality or Sockets lines of its own.
         assert!(built(EntryId::Sockets, &it).is_none());

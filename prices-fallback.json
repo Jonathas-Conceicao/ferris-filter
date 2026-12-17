@@ -1938,8 +1938,8 @@
       "div": null
     },
     {
-      "name": "Crimson Copper",
-      "baseType": "Crimson Copper",
+      "name": "Sanguar Resin",
+      "baseType": "Sanguar Resin",
       "class": "Stackable Currency",
       "category": "Currency",
       "exalt": 0.05,
@@ -1956,8 +1956,8 @@
       "div": null
     },
     {
-      "name": "Crimson Leather",
-      "baseType": "Crimson Leather",
+      "name": "Sanguar Thread",
+      "baseType": "Sanguar Thread",
       "class": "Stackable Currency",
       "category": "Currency",
       "exalt": 0.05,
@@ -1974,8 +1974,8 @@
       "div": null
     },
     {
-      "name": "Crimson Silver",
-      "baseType": "Crimson Silver",
+      "name": "Sanguar Oil",
+      "baseType": "Sanguar Oil",
       "class": "Stackable Currency",
       "category": "Currency",
       "exalt": 0.05,

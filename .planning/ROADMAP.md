@@ -13,7 +13,8 @@
 - ✅ **v0.8.0 Item Picker** — Phases 51-56 (shipped 2026-12-07) — [archive](milestones/v0.8.0-ROADMAP.md)
 - ✅ **v0.8.1 New 1.0 Item Classes** — Phases 57-60 (shipped 2026-12-11) — [archive](milestones/v0.8.1-ROADMAP.md)
 - ✅ **v0.8.2 New Item Art and Uniques** — Phases 61-62 (shipped 2026-12-11) — [archive](milestones/v0.8.2-ROADMAP.md)
-- ✅ **v0.8.3 New Unique Art and Missing Classes** — Phases 63-64 (shipped 2026-12-16)
+- ✅ **v0.8.3 New Unique Art and Missing Classes** — Phases 63-64 (shipped 2026-12-16) — [archive](milestones/v0.8.3-ROADMAP.md)
+- ✅ **v0.8.4 1.0.0c Renames** — Phases 65-66 (shipped 2026-12-17)
 
 ## Phases
 
@@ -167,41 +168,52 @@ Full detail: [milestones/v0.8.2-ROADMAP.md](milestones/v0.8.2-ROADMAP.md)
 
 </details>
 
-### ✅ v0.8.3 New Unique Art and Missing Classes (Phases 63-64) — SHIPPED 2026-12-16
+<details>
+<summary>✅ v0.8.3 New Unique Art and Missing Classes (Phases 63-64) — SHIPPED 2026-12-16</summary>
 
 - [x] **Phase 63: Sections, Unique Art and Classes** - Whole-section arrows, unique relic and tablet art, non-gear class groups
 - [x] **Phase 64: Release Review** - Targeted tests, docs, version 0.8.3, changelog draft, author review
 
+Full detail: [milestones/v0.8.3-ROADMAP.md](milestones/v0.8.3-ROADMAP.md)
+
+</details>
+
+### ✅ v0.8.4 1.0.0c Renames (Phases 65-66) — SHIPPED 2026-12-17
+
+- [x] **Phase 65: 1.0.0c Renames and Wombgifts** - Sanguar names in the fallback prices and the icon pack, Wombgifts in ENDGAME
+- [x] **Phase 66: Release Review** - Targeted tests, docs, version 0.8.4, changelog draft, author review and go-ahead
+
 ## Phase Details
 
-### Phase 63: Sections, Unique Art and Classes
-**Goal**: Section arrows move whole sections, unique relics and tablets show unique art, and every PoE2 class a filter uses is in the class picker
+### Phase 65: 1.0.0c Renames and Wombgifts
+**Goal**: FerrisFilter uses the 1.0.0c names for Sanguar Resin, Thread and Oil, and Wombgifts sit beside Breachstones
 **Depends on**: Nothing
-**Requirements**: SEC-01, ART-04, ART-05, CLS-01, CLS-02
+**Requirements**: REN-01, REN-02, CLS-03
 **Success Criteria** (what must be TRUE):
-  1. A section's arrows swap it with the neighbouring user section; down then up is byte-exact.
-  2. Picking The Desperate Alliance (Vase Relic) shows the unique relic art; a unique tablet shows its kind's unique art.
-  3. The class picker lists CURRENCY, GEMS, ENDGAME and OTHER after the gear groups; `generate` output is unchanged.
-  4. A picked Relic cycles `Vase Relic` -> `Relics` -> `OTHER` -> `Any`; gear lines stay gear-only.
-**Plans**: built inline (SEC-01 and ART-04 on `topic/dev` before the milestone opened)
+  1. `prices-fallback.json` prices Sanguar Resin, Sanguar Thread and Sanguar Oil at the old items' tiers, and no shipped data names Crimson Copper, Leather or Silver.
+  2. The icon index has the three Sanguar bases with their art; picking one shows it.
+  3. The class picker's ENDGAME group lists Wombgifts right after Breachstones; `generate` output is unchanged.
+**Plans**: inline (CLS-03 built on `topic/dev`, 9615505)
+**Outcome**: the 1.0.0c client rebuild changed only the three names (same item ids, icons and class; 5,016 bases, 506 uniques, build `f3d9bd008fc5ebfd`). Zalatl's Ire, Gatecrasher and Silver Wolves Heirloom still have no art file.
 
-### Phase 64: Release Review
-**Goal**: v0.8.3 is clean, documented and ready for the author to release
-**Depends on**: Phase 63
-**Requirements**: REL-01, REL-02, REL-03, REL-04
+### Phase 66: Release Review
+**Goal**: v0.8.4 is clean, documented and ready, released only when the author asks
+**Depends on**: Phase 65
+**Requirements**: REL-01, REL-02, REL-03, REL-04, REL-05
 **Success Criteria** (what must be TRUE):
   1. The targeted local suites pass, and no in-milestone bug is mentioned outside `.planning/`.
   2. CLAUDE.md and the `ff-art` README describe the changes.
-  3. `Cargo.toml` reads 0.8.3, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a `## [0.8.3]` draft.
-  4. The author has approved the CHANGELOG section.
+  3. `Cargo.toml` reads 0.8.4, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a `## [0.8.4]` draft.
+  4. The author has approved the CHANGELOG section and checked the build.
+  5. The release (merge, tag, push) happens only after the author asks for it.
 **Plans**: 1 plan (inline)
 
 ### Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 63. Sections, Unique Art and Classes | inline | Complete | 2026-12-16 |
-| 64. Release Review | 1/1 | Complete | 2026-12-16 |
+| 65. 1.0.0c Renames and Wombgifts | inline | Complete | 2026-12-17 |
+| 66. Release Review | 1/1 | Complete | 2026-12-17 |
 
 ## Backlog
 

@@ -310,6 +310,7 @@ mod tests {
             "UniqueCharms",
             "UniqueJewels",
             "UniqueSanctumRelics",
+            "UniqueTablets",
         ];
         for t in unique_types {
             assert!(
@@ -328,8 +329,8 @@ mod tests {
         }
         assert_eq!(
             m.item_types.len(),
-            7,
-            "expected exactly 7 unique item types"
+            8,
+            "expected exactly 8 unique item types"
         );
         assert!(
             !m.item_types.iter().any(|it| it.r#type == "UniqueMaps"),

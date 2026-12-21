@@ -695,6 +695,8 @@ fn emit_unique_sections(
 ///  - "Map Fragments & Pinnacle Keys", tier C, class "Map Fragments"  -> "Map Fragments C"
 ///  - "Map Fragments & Pinnacle Keys", tier E, class "Trial Coins"    -> "Trial Coins E"
 ///  - "Map Fragments & Pinnacle Keys", tier E, class "Inscribed Ultimatum" -> "Inscribed Ultimatum E"
+///  - "Map Fragments & Pinnacle Keys", any tier, class "Vault Keys"   -> "Vault Keys {tier}"
+///  - "Map Fragments & Pinnacle Keys", any tier, "Stackable Currency" -> "Map Fragments {tier}"
 ///  - "Omens" category, tier E, class "Stackable Currency"            -> "Omen Splinter E"
 ///  - "Tablets", tier B -> "Tablet B", tier C -> "Tablet C"
 ///  - All others: "{category_name} {tier}"
@@ -702,13 +704,13 @@ fn derive_block_label(category: &str, tier: &str, class: &str) -> String {
     match (category, tier, class) {
         // Expedition: logbooks use the class name as the label prefix
         ("Expedition", "B", "Expedition Logbooks") => format!("Expedition Logbooks {}", tier),
-        // Map Fragments & Pinnacle Keys: label is the class name, not the category name
-        ("Map Fragments & Pinnacle Keys", _, "Pinnacle Keys") => format!("Pinnacle Keys {}", tier),
-        ("Map Fragments & Pinnacle Keys", _, "Map Fragments") => format!("Map Fragments {}", tier),
-        ("Map Fragments & Pinnacle Keys", _, "Trial Coins") => format!("Trial Coins {}", tier),
-        ("Map Fragments & Pinnacle Keys", _, "Inscribed Ultimatum") => {
-            format!("Inscribed Ultimatum {}", tier)
+        // Map Fragments & Pinnacle Keys: label is the class name, not the category name (the
+        // feed mixes Map Fragments, Pinnacle Keys, Vault Keys, Quest Items and more); its
+        // currency-class splinters read as Map Fragments.
+        ("Map Fragments & Pinnacle Keys", _, "Stackable Currency") => {
+            format!("Map Fragments {}", tier)
         }
+        ("Map Fragments & Pinnacle Keys", _, class) => format!("{} {}", class, tier),
         // Omens: the Stackable Currency entry is "Omen Splinter E"
         ("Omens", "E", "Stackable Currency") => format!("Omen Splinter {}", tier),
         // Omens: the Omen class entries use "Omen {tier}" (not "Omens {tier}")

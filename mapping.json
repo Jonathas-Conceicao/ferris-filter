@@ -72,6 +72,12 @@
       "category": "Verisium",
       "class": "Stackable Currency",
       "baseTypeIsName": true
+    },
+    {
+      "type": "Forgemarks",
+      "category": "Forgemarks",
+      "class": "Stackable Currency",
+      "baseTypeIsName": true
     }
   ],
   "itemTypes": [
@@ -81,7 +87,8 @@
     { "type": "UniqueFlasks", "category": "Uniques" },
     { "type": "UniqueCharms", "category": "Uniques" },
     { "type": "UniqueJewels", "category": "Uniques" },
-    { "type": "UniqueSanctumRelics", "category": "Uniques" }
+    { "type": "UniqueSanctumRelics", "category": "Uniques" },
+    { "type": "UniqueTablets", "category": "Uniques" }
   ],
   "gemFilters": [
     {
@@ -98,6 +105,61 @@
     }
   ],
   "classOverrides": {
+    "Gnawed Jawbone": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
+    "Gnawed Collarbone": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
+    "Gnawed Rib": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
+    "Preserved Jawbone": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
+    "Preserved Collarbone": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
+    "Preserved Rib": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
+    "Preserved Cranium": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
+    "Ancient Jawbone": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
+    "Ancient Collarbone": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
+    "Ancient Rib": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
+    "Altered Collarbone": {
+      "class": "Stackable Currency",
+      "category": "Ancient Bones",
+      "note": "Ships in the poe.ninja Abyss feed beside the Abyssal Eyes; the game class is Stackable Currency (icon index), in its own section like prices-fallback.json."
+    },
     "Vaal Siphoner": {
       "class": "Incubators",
       "category": "Incubators",

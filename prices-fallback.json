@@ -599,7 +599,7 @@
     {
       "name": "Sevira's First Signet",
       "baseType": "Sevira's First Signet",
-      "class": "Pinnacle Keys",
+      "class": "Quest Items",
       "category": "Map Fragments & Pinnacle Keys",
       "exalt": 20,
       "chaos": null,
@@ -608,7 +608,7 @@
     {
       "name": "Sevira's Second Signet",
       "baseType": "Sevira's Second Signet",
-      "class": "Pinnacle Keys",
+      "class": "Quest Items",
       "category": "Map Fragments & Pinnacle Keys",
       "exalt": 20,
       "chaos": null,
@@ -617,7 +617,7 @@
     {
       "name": "Sevira's Third Signet",
       "baseType": "Sevira's Third Signet",
-      "class": "Pinnacle Keys",
+      "class": "Quest Items",
       "category": "Map Fragments & Pinnacle Keys",
       "exalt": 20,
       "chaos": null,
@@ -1716,7 +1716,7 @@
       "name": "Sovereign Iron",
       "baseType": "Sovereign Iron",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.2,
       "chaos": null,
       "div": null
@@ -1725,7 +1725,7 @@
       "name": "Undying Hide",
       "baseType": "Undying Hide",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.2,
       "chaos": null,
       "div": null
@@ -1734,7 +1734,7 @@
       "name": "Eternal Gold",
       "baseType": "Eternal Gold",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.2,
       "chaos": null,
       "div": null
@@ -1743,7 +1743,7 @@
       "name": "Bloodvial of Komaki",
       "baseType": "Bloodvial of Komaki",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.2,
       "chaos": null,
       "div": null
@@ -1752,7 +1752,7 @@
       "name": "Bloodvial of Eldra",
       "baseType": "Bloodvial of Eldra",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.2,
       "chaos": null,
       "div": null
@@ -1761,7 +1761,7 @@
       "name": "Bloodvial of Rithva",
       "baseType": "Bloodvial of Rithva",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.2,
       "chaos": null,
       "div": null
@@ -1770,7 +1770,7 @@
       "name": "Bloodvial of Sevira",
       "baseType": "Bloodvial of Sevira",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.2,
       "chaos": null,
       "div": null
@@ -1814,7 +1814,7 @@
     {
       "name": "Inscribed Ultimatum",
       "baseType": "Inscribed Ultimatum",
-      "class": "Inscribed Ultimatum",
+      "class": "Misc Map Items",
       "category": "Map Fragments & Pinnacle Keys",
       "exalt": 0.2,
       "chaos": null,
@@ -1842,7 +1842,7 @@
       "name": "Sanguine Iron",
       "baseType": "Sanguine Iron",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.1,
       "chaos": null,
       "div": null
@@ -1851,7 +1851,7 @@
       "name": "Incurable Hide",
       "baseType": "Incurable Hide",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.1,
       "chaos": null,
       "div": null
@@ -1860,7 +1860,7 @@
       "name": "Auric Gold",
       "baseType": "Auric Gold",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.1,
       "chaos": null,
       "div": null
@@ -1869,7 +1869,7 @@
       "name": "Raw Bloodstone",
       "baseType": "Raw Bloodstone",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.1,
       "chaos": null,
       "div": null
@@ -1932,7 +1932,7 @@
       "name": "Crimson Iron",
       "baseType": "Crimson Iron",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.05,
       "chaos": null,
       "div": null
@@ -1941,7 +1941,7 @@
       "name": "Sanguar Resin",
       "baseType": "Sanguar Resin",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.05,
       "chaos": null,
       "div": null
@@ -1950,7 +1950,7 @@
       "name": "Scarlet Hide",
       "baseType": "Scarlet Hide",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.05,
       "chaos": null,
       "div": null
@@ -1959,7 +1959,7 @@
       "name": "Sanguar Thread",
       "baseType": "Sanguar Thread",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.05,
       "chaos": null,
       "div": null
@@ -1968,7 +1968,7 @@
       "name": "Vermilion Gold",
       "baseType": "Vermilion Gold",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.05,
       "chaos": null,
       "div": null
@@ -1977,7 +1977,7 @@
       "name": "Sanguar Oil",
       "baseType": "Sanguar Oil",
       "class": "Stackable Currency",
-      "category": "Currency",
+      "category": "Forgemarks",
       "exalt": 0.05,
       "chaos": null,
       "div": null

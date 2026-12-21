@@ -1,16 +1,15 @@
 ---
 gsd_state_version: 1.0
-milestone: v0.9.0
-milestone_name: Rule Inspect and Item List Disabling
+milestone: v0.9.1
+milestone_name: Econ Sync Fix and CoW Items
 status: complete
-stopped_at: v0.9.0 shipped
-last_updated: "2026-12-17T12:00:00.000Z"
-last_activity: 2026-12-17 -- v0.9.0 shipped
+last_updated: "2026-12-21T09:06:07.254Z"
+last_activity: 2026-12-21
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 3
-  completed_plans: 3
+  total_phases: 3
+  completed_phases: 3
+  total_plans: 0
+  completed_plans: 0
   percent: 100
 ---
 
@@ -18,17 +17,17 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-16)
+See: .planning/PROJECT.md (updated 2026-12-21)
 
 **Core value:** `generate` turns the config into a correct, deterministic PoE2 loot filter.
-**Current focus:** v0.9.0 shipped; next /gsd-new-milestone
+**Current focus:** v0.9.1 shipped; next /gsd-new-milestone
 
 ## Current Position
 
-Phase: 70 (Release Review) — COMPLETE
-Plan: 1 of 1
-Status: v0.9.0 shipped 2026-12-17 after the author tested and approved it
-Last activity: 2026-12-17 -- v0.9.0 shipped
+Phase: 73 (Release Review) — COMPLETE
+Plan: —
+Status: v0.9.1 released 2026-12-21 (auto-release: changelog approved by the author)
+Last activity: 2026-12-21 -- v0.9.1 shipped
 
 ## Performance Metrics
 

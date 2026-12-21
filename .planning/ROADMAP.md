@@ -16,6 +16,7 @@
 - ✅ **v0.8.3 New Unique Art and Missing Classes** — Phases 63-64 (shipped 2026-12-16) — [archive](milestones/v0.8.3-ROADMAP.md)
 - ✅ **v0.8.4 1.0.0c Renames** — Phases 65-66 (shipped 2026-12-17) — [archive](milestones/v0.8.4-ROADMAP.md)
 - ✅ **v0.9.0 Rule Inspect and Item List Disabling** — Phases 67-70 (shipped 2026-12-17) — [archive](milestones/v0.9.0-ROADMAP.md)
+- ✅ **v0.9.1 Econ Sync Fix and CoW Items** — Phases 71-73 (shipped 2026-12-21) — [archive](milestones/v0.9.1-ROADMAP.md)
 
 ## Phases
 
@@ -200,6 +201,46 @@ Full detail: [milestones/v0.8.4-ROADMAP.md](milestones/v0.8.4-ROADMAP.md)
 Full detail: [milestones/v0.9.0-ROADMAP.md](milestones/v0.9.0-ROADMAP.md)
 
 </details>
+
+### ✅ v0.9.1 Econ Sync Fix and CoW Items (Phases 71-73) — SHIPPED 2026-12-21
+
+- [x] **Phase 71: Changelog Draft** - Version 0.9.1 and the `## [0.9.1]` CHANGELOG draft first, for the author's approval (the release go)
+- [x] **Phase 72: Econ Sync Fix and CoW Feeds** - Forgemarks and UniqueTablets feeds; synced classes from the game data; Ancient Bones and Forgemarks sections; class guard test
+- [x] **Phase 73: Release Review** - Cleanup, targeted tests, CLAUDE.md, build checked against the approved changelog, squash-merge, tag `v0.9.1`, push
+
+## Phase Details
+
+### Phase 71: Changelog Draft
+**Goal**: The author approves what v0.9.1 will say before any code changes
+**Depends on**: Nothing
+**Requirements**: REL-03, REL-04
+**Success Criteria** (what must be TRUE):
+  1. `Cargo.toml` reads 0.9.1 and `Cargo.lock` is refreshed.
+  2. `CHANGELOG.md` has a `## [0.9.1]` section (one-line summary, then Added / Fixed), wrapped at 70 characters, describing the planned net changes.
+  3. The author has approved the section; that approval is the release go (auto-release mode).
+**Plans**: inline
+
+### Phase 72: Econ Sync Fix and CoW Feeds
+**Goal**: A Live sync prices every Conquerors of Wraeclast feed, and every economy rule names the class the game gives its items
+**Depends on**: Phase 71 (approved changelog)
+**Requirements**: FEED-01, FEED-02, FEED-03, CLS-04, CLS-05, CLS-06, CLS-07
+**Success Criteria** (what must be TRUE):
+  1. A sync against the live API writes the 17 Forgemarks items (category Forgemarks, `Stackable Currency`) and the priced unique tablets to `prices.json`; the economy section has Forgemarks blocks and unique blocks for the tablet bases.
+  2. No synced item's class disagrees with the icon index: the bones are `Stackable Currency` in an Ancient Bones section, Breachstone is `Breachstones`, the keys, Signets and splinters carry their game classes.
+  3. `prices-fallback.json` has the Forgemarks items under Forgemarks; the fallback economy section matches Live's sections.
+  4. The class guard test (CLS-07) and the sync / pricer / emitter suites pass; `generate` on the seed fixtures is byte-identical (`artifact_guard`).
+**Plans**: inline (e02cec3)
+**Outcome**: live sync 2026-12-21: 1,461 items, Forgemarks 17, Ancient Bones 11, Abyssal Eyes 4 (Gaze only), 6 tablet bases in the unique blocks; every economy `Class` line matches the icon index. The fallback also corrected Sevira's Signets (`Quest Items`) and Inscribed Ultimatum (`Misc Map Items`). Full suite green (~2,410 tests).
+
+### Phase 73: Release Review
+**Goal**: v0.9.1 is released exactly as the approved changelog says
+**Depends on**: Phase 72
+**Requirements**: REL-01, REL-02, REL-05
+**Success Criteria** (what must be TRUE):
+  1. Cleanup done; no in-milestone bug named outside `.planning/`; targeted local suites pass.
+  2. CLAUDE.md describes the class source and the new feeds; README unchanged.
+  3. The build matches the approved changelog (otherwise the author is asked first); the milestone is squash-merged to `main`, tagged `v0.9.1`, and `main` plus the tag are pushed; the release workflow publishes.
+**Plans**: inline
 
 ## Backlog
 

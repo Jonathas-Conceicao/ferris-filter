@@ -1,5 +1,21 @@
 # Milestones
 
+## v0.9.1 — Econ Sync Fix and CoW Items
+
+**Shipped:** 2026-12-21
+**Phases:** 71-73 (3) · **Plans:** inline · **Tests:** full suite passed locally (~2,410), again in CI on the tag
+**Timeline:** 2026-12-21
+
+**Delivered:** the Conquerors of Wraeclast feeds and economy rules whose class matches the game.
+
+**Key accomplishments:**
+
+1. **New feeds** — `Forgemarks` (exchange, own section, fallback too) and `UniqueTablets` (stash).
+2. **Game classes** — `src/sync/game_class.rs`: each synced item takes the icon index's class
+   (after `classOverrides`); the Abyss feed's bones move to Ancient Bones; the Fragments category
+   labels blocks by class; a guard test checks `classOverrides` and `prices-fallback.json`.
+3. **Auto-release** — the changelog was drafted and approved first; that approval was the release go.
+
 ## v0.9.0 — Rule Inspect and Item List Disabling
 
 **Shipped:** 2026-12-17

@@ -263,9 +263,12 @@ pub fn build_prices(
             let _ = base_type_is_name;
             let base_type = name.clone();
 
-            // The Expedition feed mixes item classes (logbook / Saga / artifacts) under one
-            // type; derive the correct per-base class instead of the single mapping default.
-            let item_class = if category == EXPEDITION_CATEGORY {
+            // A feed is a trade bucket, not an item class: the game's own class for the base
+            // (built-in icon index) wins over the feed's single mapping class. The Expedition
+            // split below is the backup for a base the index does not know.
+            let item_class = if let Some(c) = crate::sync::game_class::game_class(&base_type) {
+                c.to_string()
+            } else if category == EXPEDITION_CATEGORY {
                 derive_expedition_class(&base_type)
                     .map(|c| c.to_string())
                     .unwrap_or_else(|| class.clone())
@@ -1167,6 +1170,122 @@ mod tests {
         assert_eq!(
             orb.class, "Stackable Currency",
             "an override must apply to its own base type only, not the whole feed"
+        );
+    }
+
+    /// A feed's single class gives way to the game's own class for a base the index knows, and
+    /// stays for a base it does not.
+    #[test]
+    fn build_prices_takes_the_game_class_over_the_feed_class() {
+        let mapping: Mapping = serde_json::from_str(
+            r#"{
+                "version": 2,
+                "overviewTypes": [
+                    { "type": "Fragments", "category": "Map Fragments & Pinnacle Keys", "class": "Map Fragments", "baseTypeIsName": true }
+                ],
+                "gemFilters": []
+            }"#,
+        )
+        .unwrap();
+        let overview = make_overview(
+            "divine",
+            &[("chaos", 100.0), ("exalted", 20.0)],
+            &[
+                ("xesht", "Xesht's Reliquary Key"),
+                ("core", "Origin Core"),
+                ("unknown", "Not A Real Fragment"),
+            ],
+            &[("xesht", 1.0), ("core", 1.0), ("unknown", 1.0)],
+        );
+        let items = super::build_prices(&[("Fragments".to_string(), overview)], &mapping).unwrap();
+        let class = |b: &str| {
+            items
+                .iter()
+                .find(|i| i.base_type == b)
+                .unwrap()
+                .class
+                .clone()
+        };
+        assert_eq!(class("Xesht's Reliquary Key"), "Vault Keys");
+        assert_eq!(class("Origin Core"), "Pinnacle Keys");
+        assert_eq!(class("Not A Real Fragment"), "Map Fragments");
+    }
+
+    /// With the committed mapping the bones leave the Abyss feed's Abyssal Eyes section for
+    /// their own, as currency, and the Gaze items stay Augments.
+    #[test]
+    fn the_committed_mapping_puts_the_bones_in_ancient_bones() {
+        let raw = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/mapping.json"));
+        let mapping: Mapping = serde_json::from_str(raw).unwrap();
+        let overview = make_overview(
+            "divine",
+            &[("chaos", 100.0), ("exalted", 20.0)],
+            &[("jaw", "Ancient Jawbone"), ("gaze", "Ulaman's Gaze")],
+            &[("jaw", 1.0), ("gaze", 1.0)],
+        );
+        let items = super::build_prices(&[("Abyss".to_string(), overview)], &mapping).unwrap();
+        let jaw = items
+            .iter()
+            .find(|i| i.base_type == "Ancient Jawbone")
+            .unwrap();
+        assert_eq!(
+            (jaw.class.as_str(), jaw.category.as_str()),
+            ("Stackable Currency", "Ancient Bones")
+        );
+        let gaze = items
+            .iter()
+            .find(|i| i.base_type == "Ulaman's Gaze")
+            .unwrap();
+        assert_eq!(
+            (gaze.class.as_str(), gaze.category.as_str()),
+            ("Augment", "Abyssal Eyes")
+        );
+        assert!(
+            mapping.lookup("Forgemarks").is_some(),
+            "Forgemarks feed is synced"
+        );
+        assert!(
+            mapping
+                .item_types
+                .iter()
+                .any(|t| t.r#type == "UniqueTablets"),
+            "unique tablets are synced"
+        );
+    }
+
+    /// Guard: no class we ship disagrees with the game data for a base the index knows, so no
+    /// economy rule names a class its items do not have.
+    #[test]
+    fn shipped_classes_agree_with_the_game_data() {
+        use crate::sync::game_class::game_class;
+        let mut wrong = Vec::new();
+        let raw = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/mapping.json"));
+        let mapping: Mapping = serde_json::from_str(raw).unwrap();
+        for (base, ov) in &mapping.class_overrides {
+            if let Some(g) = game_class(base) {
+                if g != ov.class {
+                    wrong.push(format!("classOverrides {base}: {} (game: {g})", ov.class));
+                }
+            }
+        }
+        let fallback: crate::models::prices::PricesFile = serde_json::from_str(include_str!(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/prices-fallback.json")
+        ))
+        .unwrap();
+        for item in fallback.items.iter().filter(|i| i.name == i.base_type) {
+            if let Some(g) = game_class(&item.base_type) {
+                if g != item.class {
+                    wrong.push(format!(
+                        "prices-fallback {}: {} (game: {g})",
+                        item.base_type, item.class
+                    ));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "classes that disagree with the game:\n{}",
+            wrong.join("\n")
         );
     }
 

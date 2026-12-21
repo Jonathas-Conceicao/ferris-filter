@@ -1,4 +1,5 @@
 pub mod client;
+pub mod game_class;
 pub mod league;
 pub mod mapping;
 pub mod metadata;

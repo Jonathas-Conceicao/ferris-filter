@@ -12,6 +12,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-21
+
+**Conquerors of Wraeclast economy** — the missing league items, and
+economy rules that never matched.
+
+### Added
+
+- Missing Conquerors of Wraeclast items in the economy.
+
+### Fixed
+
+- Ancient Bones (Jawbone, Collarbone, Rib, Cranium) were never
+  highlighted: their economy rules named the wrong item class. They
+  now have their own **Ancient Bones** economy section.
+- Pinnacle keys were never highlighted either, for the same reason.
+  Every synced item now takes its class from the game's own data.
+
 ## [0.9.0] - 2026-12-17
 
 **Rule Inspect and list toggles** — a pick now shows which rules

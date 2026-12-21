@@ -10,7 +10,35 @@ FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a
 
 ## Current State
 
-v0.9.0 Rule Inspect and Item List Disabling shipped 2026-12-17. Next: `/gsd-new-milestone`.
+v0.9.1 Econ Sync Fix and CoW Items shipped 2026-12-21. Next: `/gsd-new-milestone`.
+
+<details>
+<summary>✅ v0.9.1 Econ Sync Fix and CoW Items — SHIPPED 2026-12-21</summary>
+
+### v0.9.1 Econ Sync Fix and CoW Items
+
+**Goal:** A patch for Conquerors of Wraeclast: Live economy sync covers the league's new feeds,
+and every synced item gets the class the game gives it, so its economy rule matches in game.
+
+**Target features:**
+- Sync the new poe.ninja feeds: `Forgemarks` (exchange, 17 items: Bloodvials, Gold / Iron / Hide,
+  Raw Bloodstone, Sanguar Resin / Thread / Oil) in its own **Forgemarks** economy section (the
+  fallback prices move those items there too), and `UniqueTablets` (stash, unique tablets).
+- Each synced item takes its class from the game data built into the exe (the icon index), with
+  `mapping.json` as the backup. That fixes the Ancient Bones (`Augment` -> `Stackable Currency`, in
+  their own **Ancient Bones** section like the fallback), Breachstone (`Breachstones`) and the
+  Fragments feed's Reliquary / Pinnacle keys, Signets and Splinter / Triskelion.
+- A guard test: every synced class agrees with the game data.
+- Release Review at version 0.9.1, with no README changes.
+
+**Key context:** found 2026-12-20/21 against the live `Conquerors of Wraeclast` API: the Abyss
+feed's bones carried `Class == "Augment"`, so their rules never matched. Of ~50 probed exchange
+types only the 15 known ones plus `Forgemarks` return items. **Auto-release mode:** the
+CHANGELOG draft comes first (Phase 71); the author's approval of it is the release go, after
+which the rest runs unattended through squash-merge, tag `v0.9.1` and push (`main` and the tag),
+unless the build ends up differing from the approved changelog.
+
+</details>
 
 <details>
 <summary>✅ v0.9.0 Rule Inspect and Item List Disabling — SHIPPED 2026-12-17</summary>
@@ -391,6 +419,7 @@ updates install run still waits for a release newer than the running one.
 
 ### Active
 
+- [x] **Econ sync fix and CoW items** — Forgemarks and unique tablets synced; synced classes from the game data. *(Validated in Phases 71-73 — FEED, CLS, v0.9.1)*
 - [x] **Rule Inspect and list entry toggles** — a pick shows Caught by first; name-list entries switch off via `# ff:off`. *(Validated in Phases 67-70 — LIST, MATCH, INSP, v0.9.0)*
 
 ### Deferred (next-milestone candidates)
@@ -600,4 +629,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-11 at the start of the v0.8.2 milestone*
+*Last updated: 2026-12-21 at the start of the v0.9.1 milestone*

@@ -599,7 +599,7 @@
     {
       "name": "Sevira's First Signet",
       "baseType": "Sevira's First Signet",
-      "class": "Quest Items",
+      "class": "Pinnacle Keys",
       "category": "Map Fragments & Pinnacle Keys",
       "exalt": 20,
       "chaos": null,
@@ -608,7 +608,7 @@
     {
       "name": "Sevira's Second Signet",
       "baseType": "Sevira's Second Signet",
-      "class": "Quest Items",
+      "class": "Pinnacle Keys",
       "category": "Map Fragments & Pinnacle Keys",
       "exalt": 20,
       "chaos": null,
@@ -617,7 +617,7 @@
     {
       "name": "Sevira's Third Signet",
       "baseType": "Sevira's Third Signet",
-      "class": "Quest Items",
+      "class": "Pinnacle Keys",
       "category": "Map Fragments & Pinnacle Keys",
       "exalt": 20,
       "chaos": null,
@@ -1814,7 +1814,7 @@
     {
       "name": "Inscribed Ultimatum",
       "baseType": "Inscribed Ultimatum",
-      "class": "Misc Map Items",
+      "class": "Inscribed Ultimatum",
       "category": "Map Fragments & Pinnacle Keys",
       "exalt": 0.2,
       "chaos": null,

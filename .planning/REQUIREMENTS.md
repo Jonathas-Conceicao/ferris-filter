@@ -1,88 +1,57 @@
-# Requirements: FerrisFilter v0.9.1 Econ Sync Fix and CoW Items
+# Requirements: FerrisFilter v0.9.2 Pinnacle Key Classes
 
 **Defined:** 2026-12-21
 **Core Value:** `generate` turns the config into a correct, deterministic PoE2 loot filter.
-**Milestone goal:** Live economy sync covers the Conquerors of Wraeclast feeds, and every synced
-item carries the class the game gives it, so its economy rule matches in game.
+**Milestone goal:** Every economy item carries the class of its tradeable row in the game data,
+never the class of a quest copy, so the Pinnacle Keys rules match in game.
 
-**Source:** the live poe.ninja API for `Conquerors of Wraeclast` (2026-12-20/21) compared with the
-game data in the built-in icon index (`assets/poe2/items/item-icons.json`). Exchange:
-`https://poe.ninja/poe2/api/economy/exchange/current/overview?league=<league>&type=<type>`;
-of ~50 probed types only the 15 known ones plus `Forgemarks` return items. Stash (uniques):
-`.../economy/stash/current/item/overview?league=<league>&type=<type>`; `UniqueTablets` is new.
+**Source:** the game's own `BaseItemTypes` / `ItemClasses` tables (read by `ff-art items` from
+the install). Several names have a tradeable row and a quest copy (`Metadata/Items/QuestItems/`,
+`Metadata/Items/Quest/`) or a retired `_OLD` row with no class name; the icon index kept the
+first row per name, so Sevira's Signets got `Quest Items` and the Crisis / Calamity Fragments no
+class. The author's in-game copy reads `Item Class: Pinnacle Keys` for the Signets. Quest items
+are not tradeable and never belong in the economy section.
 
-**Mode:** auto-release. Phase 71 drafts the CHANGELOG first; the author's approval of it is the
-release go. No README changes.
+**Mode:** auto-release. The CHANGELOG draft comes first; the author's approval of it is the
+release go. No README changes. Nothing reaches `main` before the release.
 
-## v0.9.1 Requirements
+## v0.9.2 Requirements
 
-### Feeds (FEED)
+### Classes (KEY)
 
-- [x] **FEED-01**: `sync` (CLI and the overlay's Sync economy) fetches the `Forgemarks` exchange
-  feed: its 17 items (Bloodvial of Eldra / Komaki / Rithva / Sevira, Auric / Eternal / Vermilion
-  Gold, Crimson / Sanguine / Sovereign Iron, Scarlet / Incurable / Undying Hide, Raw Bloodstone,
-  Sanguar Resin / Thread / Oil) land in `prices.json` as `Stackable Currency` under a new
-  **Forgemarks** category, and the economy section gets Forgemarks tier blocks.
-- [x] **FEED-02**: `prices-fallback.json` lists the same 17 items under the **Forgemarks**
-  category (tiers and prices unchanged), so Live and Fallback give the same sections.
-- [x] **FEED-03**: `sync` fetches the `UniqueTablets` stash feed; each priced unique tablet is a
-  unique entry on its base (e.g. The Grand Project -> Irradiated Tablet) and shows in the price-tiered
-  unique blocks like the other uniques.
-
-### Classes (CLS)
-
-- [x] **CLS-04**: Every synced non-unique item takes its `class` from the game data built into
-  the exe (the icon index) when the index knows the base; `mapping.json`'s per-feed class (and
-  `classOverrides`) is used only when it does not. Fixed by this: the 11 Ancient Bones
-  (`Stackable Currency`, not `Augment`), Breachstone (`Breachstones`), the Reliquary keys
-  (`Vault Keys`), Call of the Shadows and Origin Cradle / Core / Spark (`Pinnacle Keys`), Sevira's
-  Signets (`Quest Items`), Simulacrum Splinter and Shattered Triskelion (`Stackable Currency`).
-- [x] **CLS-05**: The bones sync into an **Ancient Bones** category (as in the fallback prices),
-  so the Abyss feed's Abyssal Eyes section holds only the Gaze items.
-- [x] **CLS-06**: Each economy block carries the right label for its class (no block named
-  "Abyssal Eyes" or "Map Fragments" for an item of another class), and the economy section never
-  splits one tier's items into blocks the game cannot match.
-- [x] **CLS-07**: A guard test fails if any `mapping.json` per-feed class, any `classOverrides`
-  entry or any class in `prices-fallback.json` disagrees with the icon index for a base the index
-  knows.
+- [x] **KEY-01**: `ff-art items` picks, for a name with several `BaseItemTypes` rows, the first
+  row with art that is not a quest copy (`Id` under `Metadata/Items/QuestItems/` or
+  `Metadata/Items/Quest/`) and has a named class, falling back to the old first-row rule; the
+  base keeps its position in the index.
+- [x] **KEY-02**: The icon index is rebuilt from the install: Sevira's First / Second / Third
+  Signet and the Ancient / Faded / Weathered Crisis and Primary / Secondary / Tertiary Calamity
+  Fragments read `Pinnacle Keys`; every other change is reviewed.
+- [x] **KEY-03**: `prices-fallback.json` agrees with the class sync writes (Signets `Pinnacle
+  Keys`). Inscribed Ultimatum is `Inscribed Ultimatum` (the author's in-game copy, 2026-12-21),
+  set by a `classOverrides` entry because the index keeps its `Misc Map Items` row; v0.9.1 had
+  changed it to `Misc Map Items` unverified.
+- [x] **KEY-04**: A guard test fails if any priced item (fallback or `classOverrides`) has the
+  class `Quest Items`.
 
 ### Release Review (REL)
 
-- [x] **REL-01**: Code cleanup with no in-milestone bug mentioned outside `.planning/`; the
-  targeted local suites pass; CI runs the full suite on the tag.
-- [x] **REL-02**: CLAUDE.md describes the changes (the `mapping.json` / sync notes); no README
-  changes.
-- [x] **REL-03**: `Cargo.toml` reads 0.9.1, `Cargo.lock` is refreshed, and `CHANGELOG.md` has a
-  `## [0.9.1]` draft, written first (Phase 71) for the author's approval.
-- [x] **REL-04**: The author has approved the CHANGELOG section; the final build matches it (any
-  difference goes back to the author before release).
-- [x] **REL-05**: With the approval as the release go (auto-release mode), the milestone is
-  squash-merged to `main`, tagged `v0.9.1` and pushed (`main` and the tag only).
+- [x] **REL-01**: Cleanup; no in-milestone bug named outside `.planning/`; targeted suites pass.
+- [x] **REL-02**: `Cargo.toml` 0.9.2, `Cargo.lock` refreshed, `## [0.9.2]` CHANGELOG draft
+  written first for the author's approval; no README changes.
+- [x] **REL-03**: With the approval as the release go, squash-merge to `main`, tag `v0.9.2`, push
+  `main` and the tag only.
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| A new sync of the author's `prices.json` committed to the repo | `prices.json` is per-user and git-ignored |
-| Real fallback tiers for the new 1.0 items | Separate deferred follow-up (author review) |
-| Class-less priced categories (normal Tablets) | Deferred; this patch touches only the unique tablet feed |
+| Expedition Logbook class | Unchanged since before v0.9.1; no in-game copy yet |
 | README changes | Author's call for this milestone |
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| REL-03 (changelog draft and version) | Phase 71 | Complete |
-| REL-04 (approval) | Phase 71 | Complete |
-| FEED-01 | Phase 72 | Complete |
-| FEED-02 | Phase 72 | Complete |
-| FEED-03 | Phase 72 | Complete |
-| CLS-04 | Phase 72 | Complete |
-| CLS-05 | Phase 72 | Complete |
-| CLS-06 | Phase 72 | Complete |
-| CLS-07 | Phase 72 | Complete |
-| REL-01 | Phase 73 | Complete |
-| REL-02 | Phase 73 | Complete |
-| REL-05 | Phase 73 | Complete |
-
-**Coverage:** 12 requirements, 12 mapped, 0 unmapped.
+| REL-02 | 74 | Complete |
+| KEY-01, KEY-02, KEY-03, KEY-04 | 75 | Complete |
+| REL-01, REL-03 | 76 | Complete |

@@ -17,6 +17,7 @@
 - ✅ **v0.8.4 1.0.0c Renames** — Phases 65-66 (shipped 2026-12-17) — [archive](milestones/v0.8.4-ROADMAP.md)
 - ✅ **v0.9.0 Rule Inspect and Item List Disabling** — Phases 67-70 (shipped 2026-12-17) — [archive](milestones/v0.9.0-ROADMAP.md)
 - ✅ **v0.9.1 Econ Sync Fix and CoW Items** — Phases 71-73 (shipped 2026-12-21) — [archive](milestones/v0.9.1-ROADMAP.md)
+- ✅ **v0.9.2 Pinnacle Key Classes** — Phases 74-76 (shipped 2026-12-21)
 
 ## Phases
 
@@ -208,7 +209,37 @@ Full detail: [milestones/v0.9.0-ROADMAP.md](milestones/v0.9.0-ROADMAP.md)
 - [x] **Phase 72: Econ Sync Fix and CoW Feeds** - Forgemarks and UniqueTablets feeds; synced classes from the game data; Ancient Bones and Forgemarks sections; class guard test
 - [x] **Phase 73: Release Review** - Cleanup, targeted tests, CLAUDE.md, build checked against the approved changelog, squash-merge, tag `v0.9.1`, push
 
+### ✅ v0.9.2 Pinnacle Key Classes (Phases 74-76) — SHIPPED 2026-12-21
+
+- [x] **Phase 74: Changelog Draft** - Version 0.9.2 and the `## [0.9.2]` draft first, for the author's approval (the release go)
+- [x] **Phase 75: Tradeable Row Classes** - `ff-art items` prefers the tradeable row; index rebuilt; fallback and guard test
+- [x] **Phase 76: Release Review** - Cleanup, tests, squash-merge, tag `v0.9.2`, push
+
 ## Phase Details
+
+### Phase 74: Changelog Draft
+**Goal**: The author approves what v0.9.2 will say
+**Requirements**: REL-02
+**Success Criteria**: `Cargo.toml` 0.9.2; `## [0.9.2]` drafted at 70 columns; approved.
+**Plans**: inline
+
+### Phase 75: Tradeable Row Classes
+**Goal**: Every economy item names the class of its tradeable game row
+**Depends on**: Phase 74
+**Requirements**: KEY-01, KEY-02, KEY-03, KEY-04
+**Success Criteria** (what must be TRUE):
+  1. The rebuilt index gives `Pinnacle Keys` for the 3 Signets and the 6 Crisis / Calamity Fragments; other diffs reviewed.
+  2. Fallback prices agree with the synced class; no priced item is `Quest Items`; Inscribed Ultimatum is `Inscribed Ultimatum` (in-game copy).
+  3. ff-art, sync, pricer, emitter and item-icon suites pass; `artifact_guard` byte-identical.
+**Plans**: inline
+**Outcome**: index rebuild changed exactly the 9 keys; live sync 1,463 items, no Quest Items; full suite 2,418 passed.
+
+### Phase 76: Release Review
+**Goal**: v0.9.2 is released exactly as the approved changelog says
+**Depends on**: Phase 75
+**Requirements**: REL-01, REL-03
+**Plans**: inline
+
 
 ### Phase 71: Changelog Draft
 **Goal**: The author approves what v0.9.1 will say before any code changes

@@ -12,6 +12,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-21
+
+**Pinnacle keys** — the tradeable keys, not their quest copies.
+
+### Fixed
+
+- Sevira's Signets and the Crisis and Calamity Fragments were never
+  highlighted: their economy rules named the class of the quest item
+  you get on the first drop (or none) instead of **Pinnacle Keys**.
+  Quest items stay out of the economy section.
+- Inscribed Ultimatum was no longer highlighted since 0.9.1: its
+  economy rules named the wrong item class.
+
 ## [0.9.1] - 2026-12-21
 
 **Conquerors of Wraeclast economy** — the missing league items, and

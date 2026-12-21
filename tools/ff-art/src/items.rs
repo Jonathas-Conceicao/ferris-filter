@@ -103,9 +103,23 @@ pub(crate) struct Built {
     pub report: Report,
 }
 
-/// Names kept in the order of their first row with art; that row wins (an art-less row never
-/// shadows a later row of the same name with art); names with no art in any row are counted
-/// once and omitted; icons are numbered in first-appearance order of `(dds, cells)`.
+/// A row is the tradeable item when it is not a quest copy (`Metadata/Items/QuestItems/...` or
+/// `Metadata/Items/Quest/...`) and its class has a name (a retired `..._OLD` class has none).
+fn is_tradeable_row(r: &InRow, class_names: &[String]) -> bool {
+    let quest =
+        r.id.starts_with("Metadata/Items/QuestItems/") || r.id.starts_with("Metadata/Items/Quest/");
+    let named = r
+        .class_row
+        .is_some_and(|c| c < class_names.len() && !class_names[c].is_empty());
+    !quest && named
+}
+
+/// Names kept in the order of their first row with art (an art-less row never shadows a later
+/// row of the same name with art); names with no art in any row are counted once and omitted;
+/// icons are numbered in first-appearance order of `(dds, cells)`. The row that fills a name is
+/// its first row with art that is the tradeable item ([`is_tradeable_row`]), else its first row
+/// with art: a quest copy or a retired class-less row never names the base when the real item
+/// exists (Sevira's Signets list their quest copy first).
 pub(crate) fn build_records(rows: &[InRow], class_names: &[String]) -> Result<Built> {
     let mut report = Report {
         rows: rows.len(),
@@ -130,6 +144,24 @@ pub(crate) fn build_records(rows: &[InRow], class_names: &[String]) -> Result<Bu
         .map(|r| r.name.as_str())
         .collect();
 
+    // The row that fills each name: its first tradeable row with art, else its first row with art.
+    let mut pick: HashMap<&str, usize> = HashMap::new();
+    for (i, r) in rows.iter().enumerate() {
+        if r.name.is_empty() || art_of(r).is_none() {
+            continue;
+        }
+        let good = is_tradeable_row(r, class_names);
+        match pick.get(r.name.as_str()) {
+            None => {
+                pick.insert(r.name.as_str(), i);
+            }
+            Some(&j) if good && !is_tradeable_row(&rows[j], class_names) => {
+                pick.insert(r.name.as_str(), i);
+            }
+            Some(_) => {}
+        }
+    }
+
     for row in rows {
         if row.name.is_empty() {
             report.empty_names += 1;
@@ -144,10 +176,12 @@ pub(crate) fn build_records(rows: &[InRow], class_names: &[String]) -> Result<Bu
             report.duplicates += 1;
             continue;
         }
-        let Some(dds) = art else {
+        let Some(_) = art else {
             report.no_art += 1;
             continue;
         };
+        let row = &rows[pick[row.name.as_str()]];
+        let dds = art_of(row).expect("a picked row has art");
         let cells = match (u8::try_from(row.w), u8::try_from(row.h)) {
             (Ok(w), Ok(h)) if (1..=8).contains(&w) && (1..=8).contains(&h) => (w, h),
             _ => bail!(
@@ -1123,6 +1157,85 @@ mod tests {
         // A and C share art and footprint -> one icon.
         assert_eq!(b.icons.len(), 1);
         assert_eq!(b.bases[0].icon, b.bases[1].icon);
+    }
+
+    #[test]
+    fn the_tradeable_row_fills_a_name_in_its_first_position() {
+        let classes = vec![
+            "Quest Items".to_string(),
+            "Pinnacle Keys".to_string(),
+            String::new(),
+        ];
+        let with = |name: &str, id: &str, dds: &str, class: usize| InRow {
+            class_row: Some(class),
+            ..row(name, id, Some(dds), 1, 1)
+        };
+        let rows = vec![
+            with(
+                "Signet",
+                "Metadata/Items/QuestItems/Gallows/SignetQuest",
+                "Art/q.dds",
+                0,
+            ),
+            with("Other", "Metadata/Items/Currency/Other", "Art/o.dds", 1),
+            with(
+                "Signet",
+                "Metadata/Items/Currency/Conquerors/Signet",
+                "Art/s.dds",
+                1,
+            ),
+            with(
+                "Crisis",
+                "Metadata/Items/Pinnacle/PinnacleKey1",
+                "Art/c0.dds",
+                2,
+            ),
+            with(
+                "Crisis",
+                "Metadata/Items/Pinnacle/BurningMonolithKey1",
+                "Art/c.dds",
+                1,
+            ),
+            with(
+                "Crisis",
+                "Metadata/Items/Quest/BurningMonolithKey1Quest",
+                "Art/cq.dds",
+                0,
+            ),
+            with("Lone", "Metadata/Items/QuestItems/Lone", "Art/l.dds", 0),
+        ];
+        let b = build_records(&rows, &classes).unwrap();
+        let got: Vec<(&str, &str, &str)> = b
+            .bases
+            .iter()
+            .map(|x| {
+                (
+                    x.name.as_str(),
+                    x.id.as_str(),
+                    b.classes[x.class.unwrap() as usize].name.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (
+                    "Signet",
+                    "Metadata/Items/Currency/Conquerors/Signet",
+                    "Pinnacle Keys"
+                ),
+                ("Other", "Metadata/Items/Currency/Other", "Pinnacle Keys"),
+                (
+                    "Crisis",
+                    "Metadata/Items/Pinnacle/BurningMonolithKey1",
+                    "Pinnacle Keys"
+                ),
+                // A quest item with no tradeable row keeps its own row.
+                ("Lone", "Metadata/Items/QuestItems/Lone", "Quest Items"),
+            ]
+        );
+        assert_eq!(b.icons[b.bases[0].icon as usize].dds, "Art/s.dds");
+        assert_eq!(b.report.duplicates, 3);
     }
 
     #[test]

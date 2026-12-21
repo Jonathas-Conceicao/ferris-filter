@@ -1261,9 +1261,12 @@ mod tests {
         let mut wrong = Vec::new();
         let raw = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/mapping.json"));
         let mapping: Mapping = serde_json::from_str(raw).unwrap();
+        // Overrides confirmed by an in-game copy where the icon index keeps another row of the
+        // same name (see the override's note).
+        const CONFIRMED_IN_GAME: &[&str] = &["Inscribed Ultimatum"];
         for (base, ov) in &mapping.class_overrides {
             if let Some(g) = game_class(base) {
-                if g != ov.class {
+                if g != ov.class && !CONFIRMED_IN_GAME.contains(&base.as_str()) {
                     wrong.push(format!("classOverrides {base}: {} (game: {g})", ov.class));
                 }
             }
@@ -1272,8 +1275,21 @@ mod tests {
             concat!(env!("CARGO_MANIFEST_DIR"), "/prices-fallback.json")
         ))
         .unwrap();
+        // Quest items cannot be traded, so they never belong in the economy.
+        for (base, ov) in &mapping.class_overrides {
+            if ov.class == "Quest Items" {
+                wrong.push(format!("classOverrides {base}: a quest item"));
+            }
+        }
+        for item in fallback.items.iter().filter(|i| i.class == "Quest Items") {
+            wrong.push(format!("prices-fallback {}: a quest item", item.name));
+        }
         for item in fallback.items.iter().filter(|i| i.name == i.base_type) {
-            if let Some(g) = game_class(&item.base_type) {
+            let synced = mapping
+                .class_override(&item.base_type)
+                .map(|ov| ov.class.as_str())
+                .or_else(|| game_class(&item.base_type));
+            if let Some(g) = synced {
                 if g != item.class {
                     wrong.push(format!(
                         "prices-fallback {}: {} (game: {g})",
@@ -1287,6 +1303,15 @@ mod tests {
             "classes that disagree with the game:\n{}",
             wrong.join("\n")
         );
+    }
+
+    #[test]
+    fn the_committed_mapping_keeps_inscribed_ultimatum_its_game_class() {
+        let raw = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/mapping.json"));
+        let mapping: Mapping = serde_json::from_str(raw).unwrap();
+        let ov = mapping.class_override("Inscribed Ultimatum").unwrap();
+        assert_eq!(ov.class, "Inscribed Ultimatum");
+        assert_eq!(ov.category, None);
     }
 
     /// The committed `mapping.json` must actually carry the Vaal Siphoner correction — the code

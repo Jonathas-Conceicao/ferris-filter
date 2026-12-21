@@ -46,6 +46,20 @@ mod tests {
         assert_eq!(game_class("Xesht's Reliquary Key"), Some("Vault Keys"));
         assert_eq!(game_class("Origin Core"), Some("Pinnacle Keys"));
         assert_eq!(game_class("Ulaman's Gaze"), Some("Augment"));
+        // The tradeable row, not the quest copy or the retired class-less row.
+        for key in [
+            "Sevira's First Signet",
+            "Sevira's Second Signet",
+            "Sevira's Third Signet",
+            "Ancient Crisis Fragment",
+            "Faded Crisis Fragment",
+            "Weathered Crisis Fragment",
+            "Primary Calamity Fragment",
+            "Secondary Calamity Fragment",
+            "Tertiary Calamity Fragment",
+        ] {
+            assert_eq!(game_class(key), Some("Pinnacle Keys"), "{key}");
+        }
         assert_eq!(game_class("No Such Base"), None);
     }
 }

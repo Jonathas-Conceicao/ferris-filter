@@ -105,6 +105,10 @@
     }
   ],
   "classOverrides": {
+    "Inscribed Ultimatum": {
+      "class": "Inscribed Ultimatum",
+      "note": "The author's in-game copy (2026-12-21) reads Item Class: Inscribed Ultimatum. The game data also has a Misc Map Items row of that name (Ultimatum/ItemisedTrial), which the icon index keeps."
+    },
     "Gnawed Jawbone": {
       "class": "Stackable Currency",
       "category": "Ancient Bones",

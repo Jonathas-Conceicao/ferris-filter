@@ -10,7 +10,16 @@ FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a
 
 ## Current State
 
-v0.9.1 Econ Sync Fix and CoW Items shipped 2026-12-21. Next: `/gsd-new-milestone`.
+v0.9.2 Pinnacle Key Classes shipped 2026-12-21. Next: `/gsd-new-milestone`.
+
+### v0.9.2 Pinnacle Key Classes (shipped 2026-12-21)
+
+**Goal:** Economy items take the class of their tradeable game row, never a quest copy's, so
+Sevira's Signets and the Crisis / Calamity Fragments match as `Pinnacle Keys`.
+
+**Target features:** `ff-art items` skips quest-copy and class-less rows when a name has several;
+icon index rebuilt; fallback prices follow it; a guard against `Quest Items` in the economy.
+Auto-release mode (CHANGELOG first, its approval is the release go). No README changes.
 
 <details>
 <summary>✅ v0.9.1 Econ Sync Fix and CoW Items — SHIPPED 2026-12-21</summary>
@@ -629,4 +638,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-21 at the start of the v0.9.1 milestone*
+*Last updated: 2026-12-21 at the start of the v0.9.2 milestone*

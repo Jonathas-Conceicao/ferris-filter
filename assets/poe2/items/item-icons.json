@@ -3,7 +3,7 @@
   "build_id": "f3d9bd008fc5ebfd",
   "px_per_cell": 64,
   "quality": 85,
-  "schema_created": 1797446060,
+  "schema_created": 1797503541,
   "icon_count": 3402,
   "classes": [
     {
@@ -527,8 +527,8 @@
     {
       "name": "Pinnacle Keys",
       "cells": [
-        2,
-        2
+        1,
+        1
       ]
     },
     {
@@ -36726,8 +36726,9 @@
     },
     {
       "name": "Ancient Crisis Fragment",
-      "id": "Metadata/Items/Pinnacle/PinnacleKey1",
+      "id": "Metadata/Items/Pinnacle/BurningMonolithKey1",
       "icon": 2115,
+      "class": 74,
       "cells": [
         1,
         1
@@ -36735,8 +36736,9 @@
     },
     {
       "name": "Faded Crisis Fragment",
-      "id": "Metadata/Items/Pinnacle/PinnacleKey2",
+      "id": "Metadata/Items/Pinnacle/BurningMonolithKey2",
       "icon": 2116,
+      "class": 74,
       "cells": [
         1,
         1
@@ -36744,8 +36746,9 @@
     },
     {
       "name": "Weathered Crisis Fragment",
-      "id": "Metadata/Items/Pinnacle/PinnacleKey3",
+      "id": "Metadata/Items/Pinnacle/BurningMonolithKey3",
       "icon": 2117,
+      "class": 74,
       "cells": [
         1,
         1
@@ -36753,8 +36756,9 @@
     },
     {
       "name": "Primary Calamity Fragment",
-      "id": "Metadata/Items/Pinnacle/PinnacleKeyUber1",
+      "id": "Metadata/Items/Pinnacle/BurningMonolithKeyUber1",
       "icon": 2118,
+      "class": 74,
       "cells": [
         1,
         1
@@ -36762,8 +36766,9 @@
     },
     {
       "name": "Secondary Calamity Fragment",
-      "id": "Metadata/Items/Pinnacle/PinnacleKeyUber2",
+      "id": "Metadata/Items/Pinnacle/BurningMonolithKeyUber2",
       "icon": 2119,
+      "class": 74,
       "cells": [
         1,
         1
@@ -36771,8 +36776,9 @@
     },
     {
       "name": "Tertiary Calamity Fragment",
-      "id": "Metadata/Items/Pinnacle/PinnacleKeyUber3",
+      "id": "Metadata/Items/Pinnacle/BurningMonolithKeyUber3",
       "icon": 2120,
+      "class": 74,
       "cells": [
         1,
         1
@@ -51105,9 +51111,9 @@
     },
     {
       "name": "Sevira's First Signet",
-      "id": "Metadata/Items/QuestItems/Gallows/Endgame/ConquerorsEzomyteKeyQuest",
+      "id": "Metadata/Items/Currency/Conquerors/EzomyteKey",
       "icon": 2854,
-      "class": 15,
+      "class": 74,
       "cells": [
         1,
         1
@@ -51115,9 +51121,9 @@
     },
     {
       "name": "Sevira's Second Signet",
-      "id": "Metadata/Items/QuestItems/Gallows/Endgame/ConquerorsMarakethKeyQuest",
+      "id": "Metadata/Items/Currency/Conquerors/MarakethKey",
       "icon": 2855,
-      "class": 15,
+      "class": 74,
       "cells": [
         1,
         1
@@ -51125,9 +51131,9 @@
     },
     {
       "name": "Sevira's Third Signet",
-      "id": "Metadata/Items/QuestItems/Gallows/Endgame/ConquerorsKaruiKeyQuest",
+      "id": "Metadata/Items/Currency/Conquerors/KaruiKey",
       "icon": 2856,
-      "class": 15,
+      "class": 74,
       "cells": [
         1,
         1

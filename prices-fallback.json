@@ -516,6 +516,15 @@
       "div": null
     },
     {
+      "name": "Bat Idol",
+      "baseType": "Bat Idol",
+      "class": "Augment",
+      "category": "Idols",
+      "exalt": 20,
+      "chaos": null,
+      "div": null
+    },
+    {
       "name": "Tertiary Calamity Fragment",
       "baseType": "Tertiary Calamity Fragment",
       "class": "Pinnacle Keys",

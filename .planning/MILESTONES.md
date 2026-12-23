@@ -1,5 +1,23 @@
 # Milestones
 
+## v0.9.3 — 1.0.1 Icons
+
+**Shipped:** 2026-12-23
+**Phases:** 77-79 (3) · **Plans:** inline · **Tests:** full suite 2,447 passed locally, again in CI on the tag
+**Timeline:** 2026-12-23
+
+**Delivered:** art for the items PoE2 1.0.1 adds, and economy rules under a renamed base's new name.
+
+**Key accomplishments:**
+
+1. **1.0.1 icon pack** — rebuilt from Steam build 27615557 (index `831aa271b92e5c94`, 3,414 icons);
+   Goldshaper has no `UniqueStashLayout` row, so `ff-art` lists it in `UNLISTED_UNIQUES`.
+2. **Bat Idol** — in the fallback prices at the S floor.
+3. **Renamed base** — `RENAMED_UNIQUE_BASES` in `src/pricer.rs` maps Runemastered Torment Jacket to
+   Runemastered Reckoner Jacket, whatever `prices.json` holds.
+
+Released after the author's explicit go-ahead.
+
 ## v0.9.1 — Econ Sync Fix and CoW Items
 
 **Shipped:** 2026-12-21

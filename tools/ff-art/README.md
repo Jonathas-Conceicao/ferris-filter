@@ -48,7 +48,9 @@ index is built into `ff.exe`, so rebuild `ff` after a new run; only the pack shi
   `ItemClasses`, from the install (read-only). Unique items come from `UniqueStashLayout`
   (`Words.Text` -> `ItemVisualIdentity`): alternate art is skipped, the first row per name
   wins, and their icons follow the base icons in the pack, listed under `uniques` in the
-  index. A unique whose art file is missing from the client is reported and left out.
+  index. A unique whose art file is missing from the client is reported and left out. A unique
+  the client has a name and art for but no `UniqueStashLayout` row (Goldshaper in 1.0.1) is listed by
+  hand in `UNLISTED_UNIQUES` (`src/items.rs`); a row the table gains later wins.
   Unique relics are not in that table: the game draws one unique art per relic size
   (`RelicUnique<size>` beside `RelicBase<size>`), packed as the base's `unique_icon`; a size
   whose file is missing (1x2 today) is noted and its uniques draw the base. Unique precursor

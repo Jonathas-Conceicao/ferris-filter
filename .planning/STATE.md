@@ -1,10 +1,10 @@
 ---
 gsd_state_version: 1.0
-milestone: v0.9.2
-milestone_name: Pinnacle Key Classes
+milestone: v0.9.3
+milestone_name: 1.0.1 Icons
 status: complete
-last_updated: "2026-12-21T22:57:01.046Z"
-last_activity: 2026-12-21
+last_updated: "2026-12-23T21:15:00.000Z"
+last_activity: 2026-12-23
 progress:
   total_phases: 0
   completed_phases: 0
@@ -17,17 +17,17 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-21)
+See: .planning/PROJECT.md (updated 2026-12-23)
 
 **Core value:** `generate` turns the config into a correct, deterministic PoE2 loot filter.
-**Current focus:** v0.9.1 shipped; next /gsd-new-milestone
+**Current focus:** v0.9.3 shipped; next /gsd-new-milestone
 
 ## Current Position
 
-Phase: 76 of 76 (complete)
+Phase: 79 of 79 (complete)
 Plan: —
-Status: Shipped 2026-12-21 (v0.9.2)
-Last activity: 2026-12-21 — Milestone v0.9.2 started
+Status: Shipped 2026-12-23 (v0.9.3)
+Last activity: 2026-12-23 — Milestone v0.9.3 started
 
 ## Performance Metrics
 

@@ -18,6 +18,7 @@
 - ✅ **v0.9.0 Rule Inspect and Item List Disabling** — Phases 67-70 (shipped 2026-12-17) — [archive](milestones/v0.9.0-ROADMAP.md)
 - ✅ **v0.9.1 Econ Sync Fix and CoW Items** — Phases 71-73 (shipped 2026-12-21) — [archive](milestones/v0.9.1-ROADMAP.md)
 - ✅ **v0.9.2 Pinnacle Key Classes** — Phases 74-76 (shipped 2026-12-21)
+- ✅ **v0.9.3 1.0.1 Icons** — Phases 77-79 (shipped 2026-12-23)
 
 ## Phases
 
@@ -215,7 +216,36 @@ Full detail: [milestones/v0.9.0-ROADMAP.md](milestones/v0.9.0-ROADMAP.md)
 - [x] **Phase 75: Tradeable Row Classes** - `ff-art items` prefers the tradeable row; index rebuilt; fallback and guard test
 - [x] **Phase 76: Release Review** - Cleanup, tests, squash-merge, tag `v0.9.2`, push
 
+### ✅ v0.9.3 1.0.1 Icons (Phases 77-79)
+
+- [x] **Phase 77: Changelog Draft** - Version 0.9.3 and the `## [0.9.3]` draft first, for the author's approval (the release go)
+- [x] **Phase 78: 1.0.1 Item Art** - Icon pack and index rebuilt from the 1.0.1 client; Bat Idol in the fallback prices
+- [x] **Phase 79: Release Review** - Cleanup, tests, squash-merge, tag `v0.9.3`, push
+
 ## Phase Details
+
+### Phase 77: Changelog Draft
+**Goal**: The author approves what v0.9.3 will say
+**Requirements**: REL-02
+**Success Criteria**: `Cargo.toml` 0.9.3; `## [0.9.3]` drafted at 70 columns; approved.
+**Plans**: inline
+
+### Phase 78: 1.0.1 Item Art
+**Goal**: Every item 1.0.1 adds draws its own art
+**Depends on**: Phase 77, and the 1.0.1 client installed by Steam
+**Requirements**: ART-01, ART-02, ART-03, ART-04, REN-01
+**Success Criteria** (what must be TRUE):
+  1. All ten named items are in the rebuilt index with their own art, checked by eye on the contact sheet.
+  2. Every other index difference is reviewed: nothing lost, no class changed unexplained.
+  3. ff-art, sync, pricer, emitter and item-icon suites pass; `artifact_guard` byte-identical.
+**Plans**: inline
+
+### Phase 79: Release Review
+**Goal**: v0.9.3 is released exactly as the approved changelog says
+**Depends on**: Phase 78
+**Requirements**: REL-01, REL-03
+**Plans**: inline
+
 
 ### Phase 74: Changelog Draft
 **Goal**: The author approves what v0.9.2 will say

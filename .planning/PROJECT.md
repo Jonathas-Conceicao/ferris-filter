@@ -10,9 +10,19 @@ FerrisFilter is a Rust tool for Path of Exile 2 loot filters. Its CLI compiles a
 
 ## Current State
 
-v0.9.2 Pinnacle Key Classes shipped 2026-12-21. Next: `/gsd-new-milestone`.
+v0.9.3 1.0.1 Icons shipped 2026-12-23. Next: `/gsd-new-milestone`.
 
-### v0.9.2 Pinnacle Key Classes (shipped 2026-12-21)
+### v0.9.3 1.0.1 Icons (shipped 2026-12-23)
+
+**Goal:** The items and gems Path of Exile 2 1.0.1 adds draw their own art in `ff`.
+
+**Target features:** the icon pack and index rebuilt from the 1.0.1 client, with every item the
+patch notes name found by `ff-art items`; Bat Idol in the fallback prices; the unique base 1.0.1
+renamed (Runemastered Reckoner Jacket) written under its new name. Auto-release mode
+(CHANGELOG first, its approval is the release go). No README changes.
+
+<details>
+<summary>✅ v0.9.2 Pinnacle Key Classes — SHIPPED 2026-12-21</summary>
 
 **Goal:** Economy items take the class of their tradeable game row, never a quest copy's, so
 Sevira's Signets and the Crisis / Calamity Fragments match as `Pinnacle Keys`.
@@ -20,6 +30,8 @@ Sevira's Signets and the Crisis / Calamity Fragments match as `Pinnacle Keys`.
 **Target features:** `ff-art items` skips quest-copy and class-less rows when a name has several;
 icon index rebuilt; fallback prices follow it; a guard against `Quest Items` in the economy.
 Auto-release mode (CHANGELOG first, its approval is the release go). No README changes.
+
+</details>
 
 <details>
 <summary>✅ v0.9.1 Econ Sync Fix and CoW Items — SHIPPED 2026-12-21</summary>
@@ -638,4 +650,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-21 at the start of the v0.9.2 milestone*
+*Last updated: 2026-12-23 at the start of the v0.9.3 milestone*

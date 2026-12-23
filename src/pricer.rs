@@ -298,6 +298,24 @@ pub fn assign_tier(chaos_value: f64, cutoffs: &[(String, f64)]) -> Option<String
 // Grouping — produces PricedData
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// Unique bases a game patch renamed, old name -> new name. The game refuses a whole filter that
+/// names an unknown base, and an older `prices.json` (or poe.ninja itself) can still hold the old one.
+const RENAMED_UNIQUE_BASES: [(&str, &str); 1] = [
+    // 1.0.1, Zerphi's Serape.
+    (
+        "Runemastered Torment Jacket",
+        "Runemastered Reckoner Jacket",
+    ),
+];
+
+/// The name the game uses today for a unique's base.
+fn current_unique_base(base_type: &str) -> &str {
+    RENAMED_UNIQUE_BASES
+        .iter()
+        .find(|(old, _)| *old == base_type)
+        .map_or(base_type, |(_, new)| new)
+}
+
 /// Build a `PricedData` from a loaded `PricesFile` and the pre-derived `CrossRates`.
 ///
 /// - Currency items (name == base_type) are grouped by category + tier + class.
@@ -349,12 +367,11 @@ pub fn price_tiers(
                 .iter()
                 .position(|&t| t == tier.as_str())
                 .unwrap_or(TIER_ORDER.len());
-            let entry = unique_best
-                .entry(item.base_type.clone())
-                .or_insert_with(|| {
-                    unique_base_order.push(item.base_type.clone());
-                    (new_idx, tier.clone())
-                });
+            let base = current_unique_base(&item.base_type);
+            let entry = unique_best.entry(base.to_string()).or_insert_with(|| {
+                unique_base_order.push(base.to_string());
+                (new_idx, tier.clone())
+            });
             if new_idx < entry.0 {
                 *entry = (new_idx, tier.clone());
             }
@@ -877,6 +894,43 @@ mod tests {
             priced.unique_blocks[0].base_types,
             vec!["Heavy Belt".to_string()]
         );
+    }
+
+    #[test]
+    fn renamed_unique_bases_use_the_current_name() {
+        let prices: PricesFile = serde_json::from_str(
+            r#"{
+            "league": "Standard",
+            "fetchedAt": "2026-01-01T00:00:00Z",
+            "items": [
+                {"name":"Exalted Orb","baseType":"Exalted Orb","class":"Stackable Currency","category":"Currency","exalt":null,"chaos":4.5,"div":null},
+                {"name":"Chaos Orb","baseType":"Chaos Orb","class":"Stackable Currency","category":"Currency","exalt":null,"chaos":1.0,"div":null},
+                {"name":"Divine Orb","baseType":"Divine Orb","class":"Stackable Currency","category":"Currency","exalt":null,"chaos":220.0,"div":null},
+                {"name":"Zerphi's Serape","baseType":"Runemastered Reckoner Jacket","class":"","category":"Uniques","exalt":null,"chaos":5.0,"div":null},
+                {"name":"Zerphi's Serape","baseType":"Runemastered Torment Jacket","class":"","category":"Uniques","exalt":null,"chaos":82.0,"div":null}
+            ]
+        }"#,
+        )
+        .unwrap();
+        let tiers = load_real_tiers();
+        let rates = derive_rates(&prices.items).unwrap();
+        let priced = price_tiers(&prices, &tiers, &rates).unwrap();
+        // Both names are one base, at the higher of the two tiers.
+        assert_eq!(priced.unique_blocks.len(), 1);
+        assert_eq!(priced.unique_blocks[0].tier, "S");
+        assert_eq!(
+            priced.unique_blocks[0].base_types,
+            vec!["Runemastered Reckoner Jacket".to_string()]
+        );
+    }
+
+    #[test]
+    fn renamed_unique_bases_match_the_game_data() {
+        use crate::sync::game_class::game_class;
+        for (old, new) in RENAMED_UNIQUE_BASES {
+            assert!(game_class(old).is_none(), "{old} is still a game base");
+            assert!(game_class(new).is_some(), "{new} is not a game base");
+        }
     }
 
     // ── Committed prices.json — zero unique blocks (D-08) ──────────────────

@@ -12,6 +12,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-23
+
+**Path of Exile 2 1.0.1** — art for the new items.
+
+### Added
+
+- Item art and fallback prices for the new 1.0.1 items.
+
+### Fixed
+
+- Filter error from a base item renamed in 1.0.1 (Runemastered
+  Reckoner Jacket).
+
 ## [0.9.2] - 2026-12-21
 
 **Pinnacle keys** — the tradeable keys, not their quest copies.

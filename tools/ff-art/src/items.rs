@@ -300,6 +300,31 @@ pub(crate) struct UniqueIn {
     pub alternate_art: bool,
 }
 
+/// Uniques the client has a name and art for but no `UniqueStashLayout` row: (name,
+/// `ItemVisualIdentity.Id`). A row the table gains later wins over the entry here.
+const UNLISTED_UNIQUES: [(&str, &str); 1] = [("Goldshaper", "FourUniqueOneHandMace8")];
+
+/// The [`UNLISTED_UNIQUES`] as rows to append after the table's own. An id that is not in
+/// `ItemVisualIdentity` gives a row without art, which [`pick_uniques`] leaves out.
+pub(crate) fn unlisted_unique_rows(ivi_ids: &[String], dds_names: &[String]) -> Vec<UniqueIn> {
+    UNLISTED_UNIQUES
+        .iter()
+        .map(|(name, id)| {
+            let row = ivi_ids.iter().position(|i| i == id);
+            if row.is_none() {
+                eprintln!("warning: unique {name} skipped: no ItemVisualIdentity row {id}");
+            }
+            UniqueIn {
+                name: name.to_string(),
+                dds: row.map(|r| dds_names[r].clone()),
+                w: 0,
+                h: 0,
+                alternate_art: false,
+            }
+        })
+        .collect()
+}
+
 /// The uniques to pack, in row order: named rows with art, alternate art skipped, the first row
 /// per name kept. Returns (name, dds, override cells).
 pub(crate) fn pick_uniques(rows: &[UniqueIn]) -> Vec<(String, String, Option<(u8, u8)>)> {
@@ -794,7 +819,7 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
     let u_w = i32_col(&unique_t, "OverrideWidth")?;
     let u_h = i32_col(&unique_t, "OverrideHeight")?;
     let u_alt = bool_col(&unique_t, "IsAlternateArt")?;
-    let unique_rows: Vec<UniqueIn> = (0..u_words.len())
+    let mut unique_rows: Vec<UniqueIn> = (0..u_words.len())
         .map(|i| UniqueIn {
             name: u_words[i].map(|r| words[r].clone()).unwrap_or_default(),
             dds: u_ivi[i].map(|r| dds_names[r].clone()),
@@ -803,6 +828,7 @@ pub(crate) fn run(fs: &mut FS, root: &Path, opts: ItemsOpts) -> Result<()> {
             alternate_art: u_alt[i],
         })
         .collect();
+    unique_rows.extend(unlisted_unique_rows(&str_col(&ivi_t, "Id")?, &dds_names));
     let picked_uniques = pick_uniques(&unique_rows);
 
     // 3. Encode every distinct icon, single-threaded, in icon-number order.
@@ -1380,6 +1406,27 @@ mod tests {
                 ("Bad Size".to_string(), "Art/b.dds".to_string(), None),
             ]
         );
+    }
+
+    #[test]
+    fn unlisted_uniques_yield_to_the_table() {
+        let (name, id) = UNLISTED_UNIQUES[0];
+        let ids = vec!["Other".to_string(), id.to_string()];
+        let dds = vec!["Art/o.dds".to_string(), "Art/unlisted.dds".to_string()];
+        let mut rows = vec![urow("Wide", Some("Art/w.dds"), 0, 0, false)];
+        rows.extend(unlisted_unique_rows(&ids, &dds));
+        let got = pick_uniques(&rows);
+        assert_eq!(
+            got[1],
+            (name.to_string(), "Art/unlisted.dds".to_string(), None)
+        );
+
+        rows.insert(0, urow(name, Some("Art/table.dds"), 0, 0, false));
+        let got = pick_uniques(&rows);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].1, "Art/table.dds");
+
+        assert!(pick_uniques(&unlisted_unique_rows(&[], &[])).is_empty());
     }
 
     #[test]
